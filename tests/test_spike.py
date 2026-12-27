@@ -1,0 +1,123 @@
+"""Запуск из корня проекта: python -m unittest tests.test_spike"""
+import csv
+import json
+import time
+import unittest
+
+import pandas as pd
+
+from backend.graph import build_graph
+from backend.loader import load_csv
+from backend.rules.account_age import find_account_age
+from backend.rules.fan import find_fan
+from backend.rules.ring import find_ring
+from backend.rules.spike import find_spike
+from backend.rules.structuring import find_structuring
+from backend.rules.transit import find_transit
+from tests.test_transit import DATA, transfers
+
+WEEK = 7 * 24
+FILE = (0, "P", "Q", 1)  # задаёт начало первой недели
+
+
+class SpikeTest(unittest.TestCase):
+    def one(self, *rows):
+        found = [r for r in find_spike(transfers(FILE, *rows)) if r["account"] == "X"]
+        self.assertLessEqual(len(found), 1)
+        return found[0] if found else None
+
+    def weeks(self, *turnovers):
+        """Один входящий перевод в неделю, 0 — пустая неделя. Отправители разные, чтобы сработал только X."""
+        return self.one(*[(n * WEEK + 10, f"S{n}", "X", kzt) for n, kzt in enumerate(turnovers) if kzt])
+
+    def test_result_format(self):
+        result = self.one((1, "A", "X", 100_000), (WEEK, "X", "B", 200_000),
+                          (2 * WEEK, "C", "X", 1_000_000), (3 * WEEK - 1, "X", "D", 875_000))
+        self.assertEqual(result, {
+            "account": "X", "rule": "spike", "points": 11.2, "max_points": 15, "strength": 0.75,
+            "reason_key": "rule.spike.reason",
+            "facts": {"week": "2026-11-15", "turnover_kzt": 1_875_000, "baseline_kzt": 150_000, "ratio": 12.5,
+                      "ratio_text": "12,5", "turnover_million": "1,9", "baseline_text": "150 000"},
+            "tx_ids": ["T4", "T5"],
+        })
+        json.dumps(result)
+
+    def test_ratio_is_5(self):
+        self.assertIsNone(self.weeks(200_000, 200_000, 800_000))
+        self.assertIsNone(self.weeks(200_000, 200_000, 999_999))
+        self.assertEqual(self.weeks(200_000, 200_000, 1_000_000)["strength"], 0.5)
+
+    def test_small_money_does_not_count(self):
+        self.assertIsNone(self.weeks(10_000, 10_000, 100_000))
+        self.assertIsNone(self.weeks(10_000, 10_000, 499_999))
+        self.assertIsNotNone(self.weeks(10_000, 10_000, 500_000))
+
+    def test_needs_2_active_past_weeks(self):
+        self.assertIsNone(self.weeks(100_000, 2_000_000))
+        self.assertIsNone(self.weeks(100_000, 0, 2_000_000))
+        self.assertIsNotNone(self.weeks(100_000, 0, 100_000, 2_000_000))
+
+    def test_empty_weeks_do_not_lower_the_average(self):
+        self.assertIsNone(self.weeks(200_000, 0, 200_000, 900_000))
+
+    def test_strength(self):
+        for ratio, strength in ((5, 0.5), (12.5, 0.75), (20, 1.0), (50, 1.0)):
+            with self.subTest(ratio=ratio):
+                self.assertEqual(self.weeks(100_000, 100_000, ratio * 100_000)["strength"], strength)
+
+    def test_strongest_week_is_reported(self):
+        self.assertEqual(self.weeks(100_000, 100_000, 700_000, 6_000_000)["facts"]["ratio"], 20)
+        self.assertEqual(self.weeks(100_000, 100_000, 3_000_000, 6_000_000)["facts"]["week"], "2026-11-15")
+
+    def test_weeks_start_at_midnight_of_the_first_day(self):
+        table = transfers((15, "P", "Q", 1), (20, "A", "X", 100_000), (WEEK, "B", "X", 100_000), (2 * WEEK, "C", "X", 900_000))
+        self.assertEqual([r["account"] for r in find_spike(table)], ["X"])
+
+    def test_currency_is_converted(self):
+        def found(usd):
+            rows = ["1,2026-11-01,A,X,200", "2,2026-11-08,B,X,200", f"3,2026-11-15,C,X,{usd}"]
+            table, *_ = load_csv("\n".join(["tx_id,timestamp,from_account,to_account,amount,currency",
+                                            *[row + ",USD" for row in rows]]).encode())
+            return [r["facts"]["turnover_kzt"] for r in find_spike(table)]
+        self.assertEqual(found(1_000), [500_000])  # даты без времени тоже работают
+        self.assertEqual(found(999), [])
+
+    def test_order_of_rows_and_empty_table(self):
+        table = transfers((1, "A", "X", 100_000), (WEEK, "X", "B", 200_000), (2 * WEEK, "C", "X", 900_000), (2 * WEEK + 1, "D", "X", 900_000))
+        self.assertEqual(find_spike(table.iloc[::-1]), find_spike(table))
+        self.assertEqual(find_spike(table.iloc[:0]), [])
+
+
+class SpikeDemoTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.table, *_ = load_csv((DATA / "demo.csv").read_bytes())
+        with open(DATA / "answers.csv", encoding="utf-8") as f:
+            cls.main = {row["scheme"]: row["main_account"] for row in csv.DictReader(f)}
+
+    def test_car_seller_fires_only_here(self):
+        table, seller = self.table, self.main["honest_car_sale"]
+        rules = {"transit": find_transit(table), "fan": find_fan(table), "ring": find_ring(table, build_graph(table)),
+                 "structuring": find_structuring(table), "account_age": find_account_age(table), "spike": find_spike(table)}
+        self.assertEqual([rule for rule, found in rules.items() if seller in {r["account"] for r in found}], ["spike"])
+
+    def test_honest_shop_and_firm_are_silent(self):
+        found = {r["account"] for r in find_spike(self.table)}
+        self.assertIn(self.main["fan_out"], found)
+        self.assertFalse(found & {self.main["honest_shop"], self.main["honest_salary"]})
+
+    def test_speed(self):
+        big = pd.concat([self.table.assign(**{c: self.table[c] + f"-{n}" for c in ("tx_id", "from_account", "to_account")})
+                         for n in range(5)], ignore_index=True)
+        # Худший случай: сработали почти все счета
+        crowded = self.table.assign(amount_kzt=self.table["amount_kzt"].where(self.table["timestamp"] < "2026-11-15", 9e6))
+        for name, table in (("демо", self.table), ("большой", big), ("срабатывают все", crowded)):
+            began = time.perf_counter()
+            found = find_spike(table)
+            seconds = time.perf_counter() - began
+            print(f"\nрост оборота, {name}, {len(table)} строк, счетов {len(found)}: {seconds:.2f} с")
+            self.assertLess(seconds, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

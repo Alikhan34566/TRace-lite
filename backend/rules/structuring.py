@@ -8,7 +8,7 @@ from backend.config import (
     STRUCT_MIN_COUNT, STRUCT_MIN_SENDERS, STRUCT_PAYROLL_MIN_GAP_DAYS, STRUCT_SAME_DAY_BONUS,
     STRUCT_STRENGTH_AT_MIN, STRUCT_THRESHOLD_KZT, STRUCT_WINDOW_DAYS,
 )
-from backend.rules.base import by_time, dates_only, make_result, split_by
+from backend.rules.base import by_time, dates_only, make_result, millions, split_by
 
 
 def payments(transfers):
@@ -65,11 +65,6 @@ def window_strength(window):
     progress = min((len(window) - STRUCT_MIN_COUNT) / (STRUCT_FULL_COUNT - STRUCT_MIN_COUNT), 1)
     strength = STRUCT_STRENGTH_AT_MIN + progress * (1 - STRUCT_STRENGTH_AT_MIN)
     return min(strength + STRUCT_SAME_DAY_BONUS * (window["timestamp"].dt.date.nunique() == 1), 1)
-
-
-def millions(kzt):
-    """8020000 -> «8», 2700000 -> «2,7»: запятая нужна и в русском, и в казахском тексте."""
-    return f"{kzt / 1_000_000:.1f}".removesuffix(".0").replace(".", ",")
 
 
 def find_structuring(table):

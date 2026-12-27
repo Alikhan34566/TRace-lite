@@ -13,8 +13,10 @@ from fastapi.responses import JSONResponse
 from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
+from backend.rules.account_age import find_account_age
 from backend.rules.fan import find_fan
 from backend.rules.ring import find_rings, ring_accounts
+from backend.rules.spike import find_spike
 from backend.rules.structuring import find_structuring
 from backend.rules.transit import find_transit
 
@@ -104,6 +106,18 @@ def ring():
 def structuring():
     """Для отладки: счета с самым сильным дроблением."""
     return find_structuring(loaded_table())[:TOP_ACCOUNTS]
+
+
+@app.get("/api/rules/account_age")
+def account_age():
+    """Для отладки: новые и спящие счета с самыми крупными суммами."""
+    return find_account_age(loaded_table())[:TOP_ACCOUNTS]
+
+
+@app.get("/api/rules/spike")
+def spike():
+    """Для отладки: счета с самым сильным ростом оборота."""
+    return find_spike(loaded_table())[:TOP_ACCOUNTS]
 
 
 @app.get("/api/graph/stats")

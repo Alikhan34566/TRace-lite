@@ -28,6 +28,19 @@ def by_time(table):
     return table.sort_values("timestamp", kind="stable")
 
 
+def operations(table):
+    """По строке на каждого участника перевода: счёт, время, сумма, входящий ли. По времени."""
+    columns = ["tx_id", "timestamp", "amount_kzt"]
+    sides = [table[[column, *columns]].set_axis(["account", *columns], axis=1).assign(incoming=column == "to_account")
+             for column in ("from_account", "to_account")]
+    return by_time(pd.concat(sides, ignore_index=True))
+
+
+def millions(kzt):
+    """8020000 -> «8», 2700000 -> «2,7»: запятая нужна и в русском, и в казахском тексте."""
+    return f"{kzt / 1_000_000:.1f}".removesuffix(".0").replace(".", ",")
+
+
 def split_by(table, column, accounts):
     """Словарь счёт -> его переводы. Лишние счета отсеиваются сразу: группировка pandas медленная."""
     return dict(list(table[table[column].isin(accounts)].groupby(column)))

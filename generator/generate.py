@@ -124,6 +124,18 @@ def decoys(shop, firm, people):
                  roles=("firm", "employee"))
 
 
+def new_account(account, senders):
+    """Счёт, которого раньше не было, за два дня собирает деньги от многих."""
+    for i, sender in enumerate(senders):
+        add(at(26 + i % 2, 10, 20), sender, account, rng.randrange(150_000, 250_000, 1000),
+            scheme="new_account", suspicious=1, main=account, roles=("sender", "drop"))
+
+
+def car_sale(buyer, seller):
+    """Честный случай: один крупный перевод обычному человеку."""
+    add(at(24, 10, 20), buyer, seller, 4_000_000, scheme="honest_car_sale", main=seller, roles=("buyer", "seller"))
+
+
 def broken(people):
     """По 3 строки каждого вида. Возвращает их отдельно: неверную дату нельзя отсортировать."""
     result = []
@@ -157,6 +169,7 @@ def main():
     clients_count = (FIRMS + 1) * CLIENTS_PER_FIRM
     count = PEOPLE + FIRMS + SHOPS + clients_count + 3
     ids = [f"ACC{n:05d}" for n in rng.sample(range(1, 100_000), count)]
+    used = set(ids)
     people, ids = ids[:PEOPLE], ids[PEOPLE:]
     firms, ids = ids[:FIRMS], ids[FIRMS:]
     shops, ids = ids[:SHOPS], ids[SHOPS:]
@@ -176,12 +189,19 @@ def main():
     rows.sort(key=lambda r: r["timestamp"])
     for row in bad:
         rows.insert(rng.randrange(len(rows)), row)
+    # Новые схемы добавляем после старых и в конец файла: старые строки и их tx_id не меняются.
+    old = len(rows)
+    newcomer = rng.choice([acc for n in range(1, 100_000) if (acc := f"ACC{n:05d}") not in used])
+    ordinary = rng.sample(people[1::2], 14)  # в старых схемах участвуют только people[::2]
+    new_account(newcomer, ordinary[:12])
+    car_sale(*ordinary[12:])
+    rows[old:] = sorted(rows[old:], key=lambda r: r["timestamp"])
     for n, row in enumerate(rows, 1):
         row["tx_id"] = f"TX{n:06d}"
 
     answers = [r for r in rows if r["scheme"]]
     counts = Counter(r["scheme"] for r in answers)
-    assert {r["scheme"] for r in answers if r["is_suspicious"]} == {"drop", "ring", "structuring", "fan_out"}
+    assert {r["scheme"] for r in answers if r["is_suspicious"]} == {"drop", "ring", "structuring", "fan_out", "new_account"}
     assert {r["currency"] for r in answers if r["scheme"] == "ring"} == set(RATES)
     assert 10 <= len(bad) <= 15
     assert all(r["from_role"] and r["to_role"] for r in answers if not r["scheme"].startswith("broken_"))

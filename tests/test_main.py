@@ -12,7 +12,8 @@ import uvicorn
 from fastapi import UploadFile
 
 from backend.loader import LoadError
-from backend.main import app, fan, graph_stats, ring, structuring, transit, upload
+from backend.main import I18N, account_age, app, fan, graph_stats, ring, spike, structuring, transit, upload
+from backend.rules.account_age import find_account_age
 
 
 def send(text):
@@ -39,7 +40,7 @@ class UploadTest(unittest.TestCase):
 
     def test_rules_need_a_file_first(self):
         app.state.table = None
-        for endpoint in (transit, fan, ring, structuring, graph_stats):
+        for endpoint in (transit, fan, ring, structuring, account_age, spike, graph_stats):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
             self.assertEqual(caught.exception.code, "no_file")
@@ -59,6 +60,24 @@ class UploadTest(unittest.TestCase):
         rows = [f"{x}-{n},2026-11-01 1{n}:00:00,X{x},R{x},900000" for x in range(25) for n in range(3)]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in structuring()], ["structuring"] * 20)
+
+    def test_weak_signals_return_top_accounts_with_texts(self):
+        rows = ["p,2026-11-01,P,Q,1", "q,2026-11-30,P,Q,1"]
+        rows += [f"n{x},2026-11-27,A{x},NEW{x},2000000" for x in range(25)]
+        rows += [f"d{x}-{day},2026-11-{day},B{x},OLD{x},{kzt}" for x in range(25) for day, kzt in (("01", 10), ("16", 3_000_000))]
+        rows += [f"s{x}-{day},2026-11-{day},C{x},UP{x},{kzt}"
+                 for x in range(25) for day, kzt in (("01", 100_000), ("08", 100_000), ("15", 900_000))]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertEqual([r["rule"] for r in account_age()], ["account_age"] * 20)
+        self.assertEqual([r["rule"] for r in spike()], ["spike"] * 20)
+        examples = {r["reason_key"]: r["facts"] for r in find_account_age(app.state.table) + spike()}
+        self.assertEqual(set(examples), {"rule.account_age.new", "rule.account_age.dormant", "rule.spike.reason"})
+        for language in ("ru", "kz"):
+            texts = json.loads((I18N / f"{language}.json").read_text(encoding="utf-8"))
+            for key, facts in examples.items():
+                with self.subTest(language=language, key=key):
+                    text = texts[key].format(**facts)
+                    self.assertIn("9,0" if key == "rule.spike.reason" else facts["amount_million"], text)
 
     def test_ring_returns_each_ring_once(self):
         rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000", "3,2026-11-01 12:00:00,C,A,200000"]

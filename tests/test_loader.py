@@ -29,11 +29,11 @@ class LoadCsvTest(unittest.TestCase):
     def test_demo_file(self):
         table, report, _ = load_csv((ROOT / "data" / "demo.csv").read_bytes())
         self.assertEqual(report, {
-            "total": 20780, "accepted": 20768, "skipped": 12,
+            "total": 20793, "accepted": 20781, "skipped": 12,
             "reasons": {"empty_amount": 3, "negative_amount": 3, "bad_date": 3, "self_transfer": 3},
             "without_time": 0,
         })
-        self.assertEqual(len(table), 20768)
+        self.assertEqual(len(table), 20781)
 
     def test_each_broken_row_is_counted_by_reason(self):
         cases = {

@@ -509,3 +509,16 @@ TX020674,honest_shop,0,ACC96277,buyer,shop
 TX020704,honest_shop,0,ACC96277,buyer,shop
 TX020709,honest_shop,0,ACC96277,buyer,shop
 TX020718,honest_shop,0,ACC96277,buyer,shop
+TX020781,honest_car_sale,0,ACC49736,buyer,seller
+TX020782,new_account,1,ACC72648,sender,drop
+TX020783,new_account,1,ACC72648,sender,drop
+TX020784,new_account,1,ACC72648,sender,drop
+TX020785,new_account,1,ACC72648,sender,drop
+TX020786,new_account,1,ACC72648,sender,drop
+TX020787,new_account,1,ACC72648,sender,drop
+TX020788,new_account,1,ACC72648,sender,drop
+TX020789,new_account,1,ACC72648,sender,drop
+TX020790,new_account,1,ACC72648,sender,drop
+TX020791,new_account,1,ACC72648,sender,drop
+TX020792,new_account,1,ACC72648,sender,drop
+TX020793,new_account,1,ACC72648,sender,drop
