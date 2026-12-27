@@ -13,7 +13,7 @@ from backend.scoring import level, run_rules, score_accounts
 from tests.test_transit import DATA, transfers
 
 
-def cards(points, *rows, hubs=()):
+def cards(points, *rows, hubs=(), facts=None):
     """points: счёт -> {правило: баллы}. Правила не запускаем, проверяем только сложение."""
     table = transfers(*(rows or [(0, account, "OTHER", 1_000) for account in points]))
     graph = build_graph(table)
@@ -23,7 +23,7 @@ def cards(points, *rows, hubs=()):
     for account, rules in points.items():
         for rule, value in rules.items():
             results.setdefault(rule, []).append({"account": account, "rule": rule, "points": value,
-                                                 "reason_key": f"rule.{rule}.reason", "facts": {}, "tx_ids": ["T1"]})
+                                                 "reason_key": f"rule.{rule}.reason", "facts": facts or {}, "tx_ids": ["T1"]})
     return score_accounts(table, graph, results)
 
 
@@ -48,6 +48,24 @@ class SumTest(unittest.TestCase):
     def test_weak_signals_alone_give_no_bonus(self):
         self.assertEqual(self.bonus(account_age=10, spike=15), [])
         self.assertEqual(self.score(account_age=10, spike=15), 25)
+
+    def test_clear_structuring_alone_is_yellow(self):
+        card = cards({"X": {"structuring": 25}})["X"]
+        self.assertEqual((card["score"], card["level"]), (40, "yellow"))
+        self.assertEqual(card["reasons"][1], {"rule": "floor", "points": 15, "reason_key": "rule.floor.structuring",
+                                              "facts": {"min_score": 40, "senders": None}, "tx_ids": []})
+        self.assertEqual(self.score(structuring=24.9), 25)  # меньше 6 переводов: ещё не явное
+
+    def test_new_account_with_many_senders_is_yellow(self):
+        def found(senders):
+            return cards({"X": {"account_age": 6.6}}, facts={"senders": senders})["X"]
+        self.assertEqual((found(9)["score"], len(found(9)["reasons"])), (7, 1))
+        self.assertEqual((found(10)["score"], found(10)["reasons"][0]["points"]), (40, 33.4))
+        self.assertEqual(found(10)["reasons"][0]["reason_key"], "rule.floor.account_age")
+
+    def test_floor_is_not_added_to_a_high_score(self):
+        card = cards({"X": {"structuring": 25, "ring": 21}})["X"]
+        self.assertEqual((card["score"], [r["rule"] for r in card["reasons"]]), (66, ["structuring", "ring", "bonus"]))
 
     def test_levels(self):
         self.assertEqual([level(n) for n in (0, 39, 40, 69, 70, 100)], ["green", "green", "yellow", "yellow", "red", "red"])
@@ -157,6 +175,8 @@ class ScoringDemoTest(unittest.TestCase):
     def test_honest_accounts_are_not_red(self):
         red = {account for account, card in self.cards.items() if card["level"] == "red"}
         self.assertEqual(red, {self.main["drop"][0], *self.main["ring"][1:]})
+        for scheme in ("structuring", "new_account", "fan_out"):
+            self.assertEqual(self.cards[self.main[scheme][0]]["level"], "yellow")
         for scheme in ("honest_shop", "honest_salary", "honest_car_sale"):
             self.assertEqual(self.cards[self.main[scheme][0]]["level"], "green")
 

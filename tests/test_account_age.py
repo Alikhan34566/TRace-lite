@@ -32,7 +32,7 @@ class AccountAgeTest(unittest.TestCase):
             "account": "X", "rule": "account_age", "points": 5.6, "max_points": 10, "strength": 0.562,
             "reason_key": "rule.account_age.new",
             "facts": {"type": "new", "first_seen": "2026-11-26", "first_seen_text": "26.11.2026", "gap_days": None,
-                      "small_ops": 0, "amount_kzt": 1_500_000, "days_active": 2, "amount_million": "1,5"},
+                      "small_ops": 0, "senders": 2, "amount_kzt": 1_500_000, "days_active": 2, "amount_million": "1,5"},
             "tx_ids": ["T3", "T4"],
         })
         json.dumps(result)
@@ -42,13 +42,19 @@ class AccountAgeTest(unittest.TestCase):
                           (18 * DAY, "X", "A", 5_000))
         self.assertEqual((result["reason_key"], result["strength"]), ("rule.account_age.dormant", 0.751))
         self.assertEqual(result["facts"], {"type": "dormant", "first_seen": "2026-11-01", "first_seen_text": "01.11.2026",
-                                           "gap_days": 15, "small_ops": 0, "amount_kzt": 3_005_000, "days_active": 3, "amount_million": "3"})
+                                           "gap_days": 15, "small_ops": 0, "senders": 1, "amount_kzt": 3_005_000, "days_active": 3, "amount_million": "3"})
         self.assertEqual(result["tx_ids"], ["T4", "T5"])  # без покупки на 5 000
 
     def test_new_account_needs_a_million(self):
         self.assertIsNone(self.new(200_000))
         self.assertIsNone(self.new(500_000, 499_999))
         self.assertIsNotNone(self.new(500_000, 500_000))
+
+    def test_senders_of_small_change_are_not_counted(self):
+        rows = [(25 * DAY + n, f"S{n}", "X", kzt) for n, kzt in enumerate((2_000_000, 10_000, 10_001, 500))]
+        self.assertEqual(self.one(*rows)["facts"]["senders"], 2)
+        woke = self.one((0, "X", "A", 50_000), (20 * DAY, "B", "X", 900_000), (20 * DAY + 1, "X", "C", 900_000))
+        self.assertEqual(woke["facts"]["senders"], 1)  # C деньги получил, а не прислал
 
     def test_new_needs_14_days_of_data_before_it(self):
         self.assertIsNone(self.new(2_000_000, day=13.9))

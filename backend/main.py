@@ -109,11 +109,11 @@ def top(rule):
 
 @app.get("/api/accounts")
 def accounts(min_score: Score = 0, limit: Annotated[int, Query(ge=1)] = 50):
-    """Счета по убыванию оценки. Бонус не бывает главной причиной: сам он ничего не объясняет."""
+    """Счета по убыванию оценки. Бонус и нижняя граница не бывают главной причиной: сами они ничего не объясняют."""
     loaded_table()
     found = [card for card in app.state.cards.values() if card["score"] >= min_score][:limit]
     return [{"account": card["account"], "score": card["score"], "level": card["level"],
-             "main_reason": next((reason for reason in card["reasons"] if reason["rule"] != "bonus"), None)}
+             "main_reason": next((reason for reason in card["reasons"] if reason["rule"] not in ("bonus", "floor")), None)}
             for card in found]
 
 

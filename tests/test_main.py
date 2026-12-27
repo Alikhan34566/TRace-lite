@@ -102,7 +102,8 @@ class UploadTest(unittest.TestCase):
     def test_bonus_is_never_the_main_reason(self):
         self.send_ring()
         bonus, weak = ({"rule": rule, "points": points} for rule, points in (("bonus", 20), ("fan", 7)))
-        app.state.cards["A"]["reasons"] = [bonus, weak]
+        floor = {"rule": "floor", "points": 33.4}
+        app.state.cards["A"]["reasons"] = [floor, bonus, weak]
         self.assertEqual(accounts(limit=1)[0]["main_reason"], weak)
 
     def test_account_card(self):
@@ -171,6 +172,8 @@ class UploadTest(unittest.TestCase):
             texts = json.loads((I18N / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["rule_groups"]), set(SCORE_GROUPS))
             self.assertIn("X, Y", texts["rule.bonus.reason"].format(groups="X, Y"))
+            self.assertIn("40", texts["rule.floor.structuring"].format(min_score=40, senders=None))
+            self.assertIn("12", texts["rule.floor.account_age"].format(min_score=40, senders=12))
             text = texts["rule.propagation.reason"].format(source="ACC1", share_in=0.6, source_score=80, share_percent=60)
             for part in ("ACC1", "60%", "80"):
                 self.assertIn(part, text)

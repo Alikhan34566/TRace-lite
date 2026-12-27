@@ -70,6 +70,7 @@ def find_account_age(table):
             "first_seen_text": day_text(first),
             "gap_days": None if gap is None else gap.days,
             "small_ops": skipped,
+            "senders": window["other"][window["incoming"] & (window["amount_kzt"] > AGE_SMALL_KZT)].nunique(),
             "amount_kzt": round(amount),
             "days_active": after["timestamp"].dt.date.nunique(),
             "amount_million": millions(amount),

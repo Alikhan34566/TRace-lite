@@ -92,6 +92,7 @@ SCORE_GROUPS = {  # правила одной группы замечают од
     "behavior": ("account_age", "spike"),
 }
 SCORE_GROUP_BONUS = 20  # за каждую группу после первой
+SCORE_CLEAR_SENDERS = 10  # столько людей прислали деньги новому или спящему счёту: он жёлтый и без других признаков
 SCORE_MAX = 100
 LEVEL_YELLOW = 40  # с этой оценки жёлтый, ниже зелёный
 LEVEL_RED = 70

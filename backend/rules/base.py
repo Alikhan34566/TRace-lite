@@ -36,10 +36,10 @@ def data_period(table):
 
 
 def operations(table):
-    """По строке на каждого участника перевода: счёт, время, сумма, входящий ли. По времени."""
+    """По строке на каждого участника перевода: счёт, второй участник, время, сумма, входящий ли. По времени."""
     columns = ["tx_id", "timestamp", "amount_kzt"]
-    sides = [table[[column, *columns]].set_axis(["account", *columns], axis=1).assign(incoming=column == "to_account")
-             for column in ("from_account", "to_account")]
+    sides = [table[[mine, other, *columns]].set_axis(["account", "other", *columns], axis=1).assign(incoming=mine == "to_account")
+             for mine, other in (("from_account", "to_account"), ("to_account", "from_account"))]
     return by_time(pd.concat(sides, ignore_index=True))
 
 

@@ -1,8 +1,11 @@
-"""Общая оценка счёта 0–100: сумма правил, бонус за разные группы признаков, риск от красного соседа."""
+"""Общая оценка счёта 0–100: сумма правил, бонус за разные группы признаков, не меньше жёлтого при явном признаке,
+риск от красного соседа.
+"""
 from collections import defaultdict
 
 from backend.config import (
-    LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_GROUP_BONUS, SCORE_GROUPS, SCORE_MAX,
+    LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_CLEAR_SENDERS, SCORE_GROUP_BONUS,
+    SCORE_GROUPS, SCORE_MAX, WEIGHTS,
 )
 from backend.rules.account_age import find_account_age
 from backend.rules.base import make_result, operations
@@ -34,6 +37,23 @@ def total(reasons):
 
 def as_reason(result):
     return {key: result[key] for key in ("rule", "points", "reason_key", "facts", "tx_ids")}
+
+
+def is_clear(reason):
+    """Признак такой явный, что счёт надо проверить и без других: полное дробление или сбор от многих на новый счёт."""
+    if reason["rule"] == "structuring":
+        return reason["points"] >= WEIGHTS["structuring"]
+    return reason["rule"] == "account_age" and reason["facts"].get("senders", 0) >= SCORE_CLEAR_SENDERS
+
+
+def floor_reason(reasons):
+    """Сколько не хватает до жёлтого счёту с явным признаком, или None."""
+    missing = round(LEVEL_YELLOW - sum(reason["points"] for reason in reasons), 1)
+    clear = next(filter(is_clear, reasons), None)
+    if clear is None or missing <= 0:
+        return None
+    return {"rule": "floor", "points": missing, "reason_key": f"rule.floor.{clear['rule']}",
+            "facts": {"min_score": LEVEL_YELLOW, "senders": clear["facts"].get("senders")}, "tx_ids": []}
 
 
 def passed_risk(graph, scores):
@@ -79,6 +99,8 @@ def score_accounts(table, graph, results):
         if len(groups) > 1:
             own.append({"rule": "bonus", "points": SCORE_GROUP_BONUS * (len(groups) - 1),
                         "reason_key": "rule.bonus.reason", "facts": {"groups": groups}, "tx_ids": []})
+        if floor := floor_reason(own):
+            own.append(floor)
     # Все оценки до передачи считаем заранее, поэтому риск не идёт дальше одного шага.
     before = {account: total(own) for account, own in reasons.items()}
     for receiver, reason in passed_risk(graph, before).items():
