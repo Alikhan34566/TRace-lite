@@ -1,9 +1,14 @@
 """Синтетические переводы для TRACE Lite. Запуск: python generator/generate.py"""
 import csv
 import random
+import sys
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # чтобы `python generator/generate.py` видел backend/
+from backend.config import RATES, STRUCTURING_LIMIT
 
 SEED = 42
 START = datetime(2026, 11, 1)
@@ -13,11 +18,7 @@ PURCHASES, FAMILY_TRANSFERS = 16_100, 2_000
 FIRM_STAFF, SHOP_BUYERS = 60, 150  # честные подделки
 CLIENTS_PER_FIRM = 3
 PAYDAYS = (10, 25)
-# shortcut: порог и условные курсы живут здесь, перенести в backend/config.py, когда он появится
-STRUCTURING_LIMIT = 1_000_000
-RATES = {"KZT": 1, "USD": 500, "RUB": 6}
-
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = ROOT / "data"
 DEMO_COLUMNS = ["tx_id", "timestamp", "from_account", "to_account", "amount", "currency", "channel"]
 ANSWER_COLUMNS = ["tx_id", "scheme", "is_suspicious", "main_account", "from_role", "to_role"]
 

@@ -1,0 +1,115 @@
+"""Запуск из корня проекта: python -m unittest backend.test_loader"""
+import json
+import unittest
+from pathlib import Path
+
+from backend.loader import REASONS, LoadError, load_csv
+
+ROOT = Path(__file__).resolve().parent.parent
+HEADER = "tx_id,timestamp,from_account,to_account,amount,currency"
+GOOD = "T,2026-11-01 10:00:00,A,B,100,KZT"
+
+
+def csv_bytes(*lines, header=HEADER):
+    return "\n".join([header, *lines]).encode()
+
+
+class LoadCsvTest(unittest.TestCase):
+    def assert_rejected(self, data, code, **details):
+        with self.assertRaises(LoadError) as caught:
+            load_csv(data)
+        self.assertEqual(caught.exception.code, code)
+        for key, value in details.items():
+            self.assertEqual(caught.exception.details[key], value)
+
+    def test_demo_file(self):
+        table, report = load_csv((ROOT / "data" / "demo.csv").read_bytes())
+        self.assertEqual(report, {
+            "total": 20780, "accepted": 20768, "skipped": 12,
+            "reasons": {"empty_amount": 3, "negative_amount": 3, "bad_date": 3, "self_transfer": 3},
+        })
+        self.assertEqual(len(table), 20768)
+
+    def test_each_broken_row_is_counted_by_reason(self):
+        cases = {
+            "T,2026-11-01 10:00:00,A,B,100,KZT,extra": "bad_row",
+            "T,2026-11-01 10:00:00,A,B": "bad_row",
+            "T,2026-11-01 10:00:00,A,B,,KZT": "empty_amount",
+            "T,2026-11-01 10:00:00,A,B,abc,KZT": "bad_amount",
+            "T,2026-11-01 10:00:00,A,B,inf,KZT": "bad_amount",
+            "T,2026-11-01 10:00:00,A,B,nan,KZT": "bad_amount",
+            "T,2026-11-01 10:00:00,A,B,-5,KZT": "negative_amount",
+            "T,2026-11-01 10:00:00,A,B,0,KZT": "negative_amount",
+            "T,2026-13-45 10:00:00,A,B,100,KZT": "bad_date",
+            "T,,A,B,100,KZT": "bad_date",
+            "T,now,A,B,100,KZT": "bad_date",
+            "T,today,A,B,100,KZT": "bad_date",
+            "T,2026-11,A,B,100,KZT": "bad_date",
+            "T,2026-11-01 10:00:00,A,B,1e308,USD": "bad_amount",
+            "T,2026-11-01 10:00:00, ,B,100,KZT": "empty_account",
+            "T,2026-11-01 10:00:00,A,A,100,KZT": "self_transfer",
+            "T,2026-11-01 10:00:00,A,B,100,EUR": "unknown_currency",
+            "T,2026-13-45 10:00:00,A,A,,EUR": "empty_amount",
+        }
+        for row, reason in cases.items():
+            with self.subTest(row=row):
+                table, report = load_csv(csv_bytes(row, *[GOOD] * 9))
+                self.assertEqual(report, {"total": 10, "accepted": 9, "skipped": 1, "reasons": {reason: 1}})
+                self.assertEqual(len(table), 9)
+
+    def test_amounts_are_converted_to_kzt(self):
+        table, _ = load_csv(csv_bytes(
+            "1,2026-11-01 10:00:00,A,B,10,KZT", "2,2026-11-01 10:00:00,A,B,10,usd",
+            "3,2026-11-01 10:00:00,A,B,10,RUB", "4,2026-11-01 10:00:00,A,B,10,"))
+        self.assertEqual(table.amount_kzt.tolist(), [10, 5000, 60, 10])
+
+    def test_huge_whole_amount_does_not_overflow(self):
+        table, _ = load_csv(csv_bytes("1,2026-11-01,A,B,1000000000000000000,USD"))
+        self.assertAlmostEqual(table.amount_kzt[0] / 5e20, 1)
+
+    def test_unnamed_columns_are_ignored(self):
+        table, report = load_csv(csv_bytes(GOOD + ",,", header=HEADER + ",,"))
+        self.assertEqual(report["accepted"], 1)
+        self.assertNotIn("", table.columns)
+
+    def test_currency_column_is_optional(self):
+        table, _ = load_csv(csv_bytes("1,2026-11-01,A,B,10", header="tx_id,timestamp,from_account,to_account,amount"))
+        self.assertEqual(table.amount_kzt.tolist(), [10])
+
+    def test_missing_columns_are_listed(self):
+        self.assert_rejected(b"tx_id,timestamp,to_account\n1,2,3", "missing_columns",
+                             missing=["from_account", "amount"])
+
+    def test_duplicate_columns(self):
+        self.assert_rejected(csv_bytes(GOOD + ",5", header=HEADER + ",amount"), "duplicate_columns",
+                             duplicates=["amount"])
+
+    def test_twenty_percent_limit(self):
+        bad = "T,2026-11-01 10:00:00,A,A,100,KZT"
+        _, report = load_csv(csv_bytes(bad, *[GOOD] * 4))
+        self.assertEqual(report["skipped"], 1)
+        self.assert_rejected(csv_bytes(bad, *[GOOD] * 3), "too_many_broken",
+                             total=4, skipped=1, reasons={"self_transfer": 1})
+
+    def test_unreadable_files(self):
+        self.assert_rejected(b"", "empty_file")
+        self.assert_rejected(HEADER.encode(), "empty_file")
+        self.assert_rejected(b"\x89PNG\r\n\x1a\n\x00\xff", "not_csv")
+        self.assert_rejected(csv_bytes(GOOD, 'T,2026-11-01 10:00:00,"A,B,100,KZT', GOOD), "not_csv")
+
+    def test_bom_is_ignored(self):
+        _, report = load_csv(b"\xef\xbb\xbf" + csv_bytes(GOOD))
+        self.assertEqual(report["accepted"], 1)
+
+
+class TextsTest(unittest.TestCase):
+    def test_every_code_has_text_in_both_languages(self):
+        errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken"}
+        for language in ("ru", "kz"):
+            texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(texts["upload_errors"]), errors)
+            self.assertEqual(set(texts["skip_reasons"]), set(REASONS))
+
+
+if __name__ == "__main__":
+    unittest.main()
