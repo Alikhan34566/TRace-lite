@@ -6,7 +6,8 @@
     "not_csv": "Файл не читается как CSV. Сохраните его в формате CSV (UTF-8, разделитель — запятая) и загрузите снова.",
     "file_too_large": "Файл больше {max_mb} МБ. Разделите его на части.",
     "too_many_broken": "Битых строк слишком много: {skipped} из {total}. Исправьте их и загрузите файл снова.",
-    "no_file": "Файл ещё не загружен. Сначала загрузите CSV с переводами."
+    "no_file": "Файл ещё не загружен. Сначала загрузите CSV с переводами.",
+    "bad_request": "Запрос не распознан. Выберите CSV-файл и загрузите его снова."
   },
   "skip_reasons": {
     "bad_row": "Число полей не совпадает с заголовком",
@@ -14,9 +15,19 @@
     "bad_amount": "Сумма не является числом",
     "negative_amount": "Сумма отрицательная или ноль",
     "bad_date": "Неверная дата (нужен вид 2026-11-18 19:04:35)",
+    "duplicate_tx": "Повтор tx_id: этот перевод уже учтён",
+    "empty_tx_id": "Не указан tx_id",
     "empty_account": "Не указан счёт",
     "self_transfer": "Перевод самому себе",
     "unknown_currency": "Неизвестная валюта (доступны KZT, USD, RUB)"
   },
-  "rule.transit.reason": "Транзит: {share_out}% входящих ушло за {hours} ч"
+  "upload_warnings": {
+    "without_time": "В {without_time} строках нет времени, только дата. Скорость ухода денег по ним не видна."
+  },
+  "rule.transit.reason": "Транзит: {share_out_percent}% входящих ушло за {hours} ч",
+  "rule.transit.no_time": "Транзит: {share_out_percent}% входящих ушло в тот же или на следующий день",
+  "rule.fan.fan_in": "Веер внутрь: {senders} разных отправителей за {window_days} дней",
+  "rule.fan.fan_out": "Веер наружу: {receivers} разных получателей за {window_days} дней",
+  "rule.fan.gather_scatter": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, обычно через {median_delay_hours} ч",
+  "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно"
 }

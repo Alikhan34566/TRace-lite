@@ -1,14 +1,25 @@
 """Запуск из корня проекта: python -m uvicorn backend.main:app --reload"""
-from fastapi import FastAPI, UploadFile
+import csv
+import io
+import json
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from backend.config import MAX_FILE_MB
+from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
 from backend.loader import LoadError, load_csv
+from backend.rules.fan import find_fan
 from backend.rules.transit import find_transit
+
+I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
 
 app = FastAPI(title="TRACE Lite")
 # shortcut: одна таблица на весь сервер, разделить по сессиям, если аналитиков станет несколько
 app.state.table = None
+app.state.skipped_rows = None  # из последнего файла, даже если его не приняли: так видно, что исправить
 
 
 @app.exception_handler(LoadError)
@@ -16,17 +27,51 @@ def show_load_error(request, error):
     return JSONResponse({"code": error.code, **error.details}, status_code=400)
 
 
+@app.exception_handler(RequestValidationError)
+def show_bad_request(request, error):
+    return JSONResponse({"code": "bad_request"}, status_code=400)
+
+
 @app.post("/api/upload")
 def upload(file: UploadFile):
+    app.state.skipped_rows = None
     if file.size > MAX_FILE_MB * 1024 * 1024:
         raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
-    app.state.table, report = load_csv(file.file.read())
+    try:
+        app.state.table, report, app.state.skipped_rows = load_csv(file.file.read())
+    except LoadError as error:
+        app.state.skipped_rows = error.skipped_rows
+        raise
     return report
+
+
+@app.get("/api/skipped")
+def skipped(lang: Literal["ru", "kz"] = "ru"):
+    """CSV с пропущенными строками: номер строки, причина словами и сами поля."""
+    if app.state.skipped_rows is None:
+        raise LoadError("no_file")
+    names = json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))["skip_reasons"]
+    header, *rows = app.state.skipped_rows
+    out = io.StringIO()
+    # utf-8-sig и точка с запятой: так файл сразу открывается в Excel
+    csv.writer(out, delimiter=";").writerows([header, *([line, names[why], *row] for line, why, *row in rows)])
+    return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="skipped.csv"'})
+
+
+def loaded_table():
+    if app.state.table is None:
+        raise LoadError("no_file")
+    return app.state.table
 
 
 @app.get("/api/rules/transit")
 def transit():
-    """Для отладки: 20 счетов с самым сильным транзитом."""
-    if app.state.table is None:
-        raise LoadError("no_file")
-    return find_transit(app.state.table)[:20]
+    """Для отладки: счета с самым сильным транзитом."""
+    return find_transit(loaded_table())[:TOP_ACCOUNTS]
+
+
+@app.get("/api/rules/fan")
+def fan():
+    """Для отладки: счета с самым сильным веером."""
+    return find_fan(loaded_table())[:TOP_ACCOUNTS]

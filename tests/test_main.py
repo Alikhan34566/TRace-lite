@@ -1,11 +1,18 @@
 """Запуск из корня проекта: python -m unittest tests.test_main"""
 import io
+import json
+import threading
+import time
 import unittest
+from unittest import mock
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+import uvicorn
 from fastapi import UploadFile
 
 from backend.loader import LoadError
-from backend.main import app, transit, upload
+from backend.main import app, fan, transit, upload
 
 
 def send(text):
@@ -22,17 +29,77 @@ class UploadTest(unittest.TestCase):
             send("tx_id\n1")
         self.assertEqual(len(app.state.table), 1)
 
-    def test_transit_needs_a_file_first(self):
+    def test_rules_need_a_file_first(self):
         app.state.table = None
-        with self.assertRaises(LoadError) as caught:
-            transit()
-        self.assertEqual(caught.exception.code, "no_file")
+        for endpoint in (transit, fan):
+            with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
+                endpoint()
+            self.assertEqual(caught.exception.code, "no_file")
 
     def test_transit_returns_top_accounts(self):
         rows = [f"{x}{s},2026-11-01 10:00:00,{s},X{x},100000" for x in range(25) for s in "ABC"]
         rows += [f"{x}out,2026-11-01 12:00:00,X{x},D,300000" for x in range(25)]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["points"] for r in transit()], [30] * 20)
+
+    def test_fan_returns_top_accounts(self):
+        rows = [f"{x}-{s},2026-11-01 10:00:00,S{s},X{x},100" for x in range(25) for s in range(20)]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertEqual([r["rule"] for r in fan()], ["fan"] * 20)
+
+
+class HttpTest(unittest.TestCase):
+    """Настоящий сервер: статусы и тело ответа, которые увидит браузер."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
+        cls.thread = threading.Thread(target=cls.server.run, daemon=True)
+        cls.thread.start()
+        deadline = time.monotonic() + 10
+        while not cls.server.started and time.monotonic() < deadline:
+            time.sleep(0.01)
+        port = cls.server.servers[0].sockets[0].getsockname()[1]
+        cls.url = f"http://127.0.0.1:{port}/api/"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.should_exit = True
+        cls.thread.join(10)
+
+    def ask(self, path, text=None, field="file"):
+        body = None if text is None else (
+            f'--X\r\nContent-Disposition: form-data; name="{field}"; filename="a.csv"\r\n\r\n{text}\r\n--X--\r\n').encode()
+        headers = {"Content-Type": "multipart/form-data; boundary=X"} if body else {}
+        try:
+            with urlopen(Request(self.url + path, body, headers), timeout=10) as response:
+                return response.status, response.read()
+        except HTTPError as error:
+            with error:
+                return error.code, error.read()
+
+    def assert_error(self, answer, code):
+        self.assertEqual((answer[0], json.loads(answer[1])["code"]), (400, code))
+
+    def test_errors_have_status_and_code(self):
+        app.state.table = app.state.skipped_rows = None
+        self.assert_error(self.ask("rules/fan"), "no_file")
+        self.assert_error(self.ask("skipped"), "no_file")
+        self.assert_error(self.ask("upload", "x", field="wrong"), "bad_request")
+        self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")
+        with mock.patch("backend.main.MAX_FILE_MB", 0.0001):  # около 105 байт
+            self.assert_error(self.ask("upload", "x" * 200), "file_too_large")
+
+    def test_skipped_rows_can_be_downloaded_even_after_refusal(self):
+        header = "tx_id,timestamp,from_account,to_account,amount"
+        status, body = self.ask("upload", f"{header}\n1,2026-11-01 10:00,A,A,5")
+        self.assertEqual((status, json.loads(body)["code"]), (400, "too_many_broken"))
+        self.assertNotIn("skipped_rows", json.loads(body))
+        status, body = self.ask("skipped?lang=ru")
+        self.assertEqual(status, 200)
+        self.assertEqual(body.decode("utf-8-sig").splitlines(), [
+            "line;reason;tx_id;timestamp;from_account;to_account;amount",
+            "2;Перевод самому себе;1;2026-11-01 10:00;A;A;5"])
 
 
 if __name__ == "__main__":

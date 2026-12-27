@@ -1,9 +1,16 @@
-"""Общий формат: правило получает таблицу переводов и возвращает список таких результатов."""
+"""Общее для всех правил: формат результата, подготовка таблицы, сопоставление денег."""
+from collections import deque
+
+import pandas as pd
+
 from backend.config import WEIGHTS
 
 
-def make_result(account, rule, strength, facts, tx_ids):
-    """strength от 0 до 1. facts — цифры для причины и LLM, tx_ids — переводы-доказательства."""
+def make_result(account, rule, strength, facts, tx_ids, kind="reason"):
+    """strength от 0 до 1. facts — цифры для причины и LLM, tx_ids — переводы-доказательства.
+
+    kind выбирает текст причины, если у правила их несколько.
+    """
     strength = round(min(strength, 1), 3)
     return {
         "account": account,
@@ -11,7 +18,53 @@ def make_result(account, rule, strength, facts, tx_ids):
         "points": round(WEIGHTS[rule] * strength, 1),
         "max_points": WEIGHTS[rule],
         "strength": strength,
-        "reason_key": f"rule.{rule}.reason",
+        "reason_key": f"rule.{rule}.{kind}",
         "facts": facts,
         "tx_ids": tx_ids,
     }
+
+
+def by_time(table):
+    return table.sort_values("timestamp", kind="stable")
+
+
+def split_by(table, column, accounts):
+    """Словарь счёт -> его переводы. Лишние счета отсеиваются сразу: группировка pandas медленная."""
+    return dict(list(table[table[column].isin(accounts)].groupby(column)))
+
+
+def evidence(*parts):
+    """Номера переводов-доказательств по времени."""
+    return list(by_time(pd.concat(parts))["tx_id"])
+
+
+def dates_only(*parts):
+    """В датах нет времени: все переводы стоят ровно на полуночи."""
+    return all((part["timestamp"] == part["timestamp"].dt.normalize()).all() for part in parts)
+
+
+def match_money(incoming, outgoing, window):
+    """FIFO: исходящий перевод тратит самые старые деньги, пришедшие не раньше окна.
+
+    Каждый тенге учитывается один раз, поэтому зарплата фирмы из накоплений не похожа на транзит.
+    Возвращает список (номер входящего, номер исходящего, сумма); оба списка идут по времени.
+    """
+    # Целые числа вместо Timestamp: на больших файлах так заметно быстрее
+    came_at, left_at = (side["timestamp"].astype("datetime64[ns]").astype("int64").tolist() for side in (incoming, outgoing))
+    window = window.value
+    waiting = deque(enumerate(zip(came_at, incoming["amount_kzt"].tolist())))
+    arrived, matches = deque(), []
+    for j, (when, left) in enumerate(zip(left_at, outgoing["amount_kzt"].tolist())):
+        while waiting and waiting[0][1][0] <= when:
+            i, (came, amount) = waiting.popleft()
+            arrived.append((i, came, amount))
+        while arrived and when - arrived[0][1] > window:
+            arrived.popleft()
+        while arrived and left > 0:
+            i, came, amount = arrived.popleft()
+            used = min(left, amount)
+            matches.append((i, j, used))
+            left -= used
+            if amount > used:
+                arrived.appendleft((i, came, amount - used))
+    return matches
