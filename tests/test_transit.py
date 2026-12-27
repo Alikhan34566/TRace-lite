@@ -2,6 +2,7 @@
 import csv
 import json
 import unittest
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -100,6 +101,13 @@ class TransitMathTest(unittest.TestCase):
         rows = [*received(), (10, "X", "D", 100_000), (11, "X", "E", 170_000), (12, "Q", "X", 1)]
         self.assertEqual(self.strength(*rows), self.strength(*rows[::-1]))
         self.assertIsNotNone(self.strength(*rows))
+
+    def test_periods_without_money_are_skipped(self):
+        # Огромная сумма съедает точность: неделя с копейками после неё выглядит пустой, делить на неё нельзя.
+        rows = [(n * 24, s, "X", 1e30 if n < 3 else 1) for n in range(20) for s in "ABC"]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            self.assertIsNone(self.strength(*rows, (1, "X", "D", 5)))
 
     def test_same_second_counts_as_income_first(self):
         self.assertEqual(self.strength(*[(1, s, "X", 100_000) for s in "ABC"], (1, "X", "D", 300_000)), 1.0)

@@ -52,6 +52,9 @@ class LoadCsvTest(unittest.TestCase):
             "T,now,A,B,100,KZT": "bad_date",
             "T,today,A,B,100,KZT": "bad_date",
             "T,2026-11,A,B,100,KZT": "bad_date",
+            "T,2262-04-11 23:00:00Z,A,B,100,KZT": "bad_date",  # предел pandas: сдвиг пояса уронил бы сервер
+            "T,1677-09-22,A,B,100,KZT": "bad_date",
+            "T,2026-11-01 10:00:00,A,B,0.001,KZT": "negative_amount",  # меньше тиына, после округления ноль
             "T,2026-11-01 10:00:00,A,B,1e308,USD": "bad_amount",
             " ,2026-11-01 10:00:00,A,B,100,KZT": "empty_tx_id",
             "T,2026-11-01 10:00:00, ,B,100,KZT": "empty_account",
@@ -128,6 +131,13 @@ class LoadCsvTest(unittest.TestCase):
                 table, report, _ = load_csv(data)
                 self.assertEqual(table.amount.tolist(), [1500.5, 1_500_000, 1500.5])
                 self.assertEqual(report["skipped"], 0)
+
+    def test_excel_separator_line_is_ignored(self):
+        for delimiter in ";,":
+            data = csv_bytes(GOOD, "T,2026-11-01,A,A,1,KZT", *[GOOD] * 4).decode().replace(",", delimiter)
+            table, _, rows = load_csv(f"sep={delimiter}\n{data}".encode())
+            self.assertEqual(len(table), 5)
+            self.assertEqual(rows[1][0], 4)  # номер строки считается вместе со строкой sep=
 
     def test_skipped_rows_keep_line_numbers_and_fields(self):
         bad, short = "X,2026-11-01,A,A,100,KZT", "Y,2026-11-01"

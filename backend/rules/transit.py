@@ -45,7 +45,7 @@ def find_transit(table):
         gone = period_sum(np.bincount(i, used, len(incoming)))
         money_hours = period_sum(np.bincount(i, used * ((left_at[j] - came_at[i]) / HOUR), len(incoming)))
         # round: иначе ровно 80% может превратиться в 79.9999999%
-        share = np.clip(np.round(gone / amount, 9), 0, 1)
+        share = np.clip(np.round(gone / np.where(amount > 0, amount, 1), 9), 0, 1)
         fits = ((ends - starts >= TRANSIT_MIN_INCOMING) & (amount >= TRANSIT_MIN_AMOUNT_KZT)
                 & (amount >= TRANSIT_PERIOD_MIN_TURNOVER * amount[0]) & (share >= TRANSIT_MIN_SHARE))
         if not fits.any():

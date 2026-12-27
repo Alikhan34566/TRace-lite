@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +14,7 @@ from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.rules.fan import find_fan
-from backend.rules.ring import find_rings
+from backend.rules.ring import find_rings, ring_accounts
 from backend.rules.transit import find_transit
 
 I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
@@ -50,6 +51,13 @@ def upload(file: UploadFile):
     return report
 
 
+def safe_cell(value):
+    """Excel выполняет ячейку, которая начинается с =, +, - или @. Апостроф это отключает, числа не трогаем."""
+    if value[:1] in tuple("=+-@\t\r") and not re.fullmatch(r"[+-][\d\s.,]+", value):
+        return "'" + value
+    return value
+
+
 @app.get("/api/skipped")
 def skipped(lang: Literal["ru", "kz"] = "ru"):
     """CSV с пропущенными строками: номер строки, причина словами и сами поля."""
@@ -59,7 +67,8 @@ def skipped(lang: Literal["ru", "kz"] = "ru"):
     header, *rows = app.state.skipped_rows
     out = io.StringIO()
     # utf-8-sig и точка с запятой: так файл сразу открывается в Excel
-    csv.writer(out, delimiter=";").writerows([header, *([line, names[why], *row] for line, why, *row in rows)])
+    csv.writer(out, delimiter=";").writerows(
+        [map(safe_cell, header), *([line, names[why], *map(safe_cell, row)] for line, why, *row in rows)])
     return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="skipped.csv"'})
 
@@ -84,9 +93,10 @@ def fan():
 
 @app.get("/api/rules/ring")
 def ring():
-    """Для отладки: все кольца, без обрезки списка. unchecked > 0: показать предупреждение rule_warnings."""
+    """Для отладки: самые сильные кольца и их счета. unchecked > 0: показать предупреждение rule_warnings."""
     rings, unchecked = find_rings(loaded_table(), app.state.graph)
-    return {"rings": rings, "unchecked": unchecked}
+    return {"accounts": ring_accounts(rings)[:TOP_ACCOUNTS], "rings": rings[:TOP_ACCOUNTS],
+            "rings_total": len(rings), "unchecked": unchecked}
 
 
 @app.get("/api/graph/stats")

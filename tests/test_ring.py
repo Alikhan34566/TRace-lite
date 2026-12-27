@@ -20,7 +20,7 @@ def rings(*rows):
     return find_rings(table, build_graph(table))[0]
 
 
-def circle(accounts, step=1, start=0, kzt=100_000, back=None):
+def circle(accounts, step=1, start=0, kzt=1_000_000, back=None):
     """Деньги идут по счетам и возвращаются к первому; back — сколько вернулось."""
     rows = [[start + n * step, src, dst, kzt] for n, (src, dst) in enumerate(zip(accounts, accounts[1:] + accounts[0]))]
     rows[-1][3] = kzt if back is None else back
@@ -29,14 +29,14 @@ def circle(accounts, step=1, start=0, kzt=100_000, back=None):
 
 class RingTest(unittest.TestCase):
     def test_result_format(self):
-        table = transfers((30, "C", "A", 90_000), (0, "A", "B", 100_000), (10, "B", "C", 95_000), (50, "A", "D", 7))
+        table = transfers((30, "C", "A", 900_000), (0, "A", "B", 1_000_000), (10, "B", "C", 950_000), (50, "A", "D", 7))
         found = find_ring(table, build_graph(table))
         self.assertEqual([r["account"] for r in found], ["A", "B", "C"])
         self.assertEqual(found[0], {
             "account": "A", "rule": "ring", "points": 35, "max_points": 35, "strength": 1.0,
             "reason_key": "rule.ring.reason",
-            "facts": {"cycle": ["A", "B", "C"], "length": 3, "span_hours": 30.0, "start_kzt": 100_000,
-                      "end_kzt": 90_000, "retained_share": 0.9, "retained_percent": 90},
+            "facts": {"cycle": ["A", "B", "C"], "length": 3, "span_hours": 30.0, "start_kzt": 1_000_000,
+                      "end_kzt": 900_000, "retained_share": 0.9, "retained_percent": 90},
             "tx_ids": ["T2", "T3", "T1"],
         })
         json.dumps(found)
@@ -44,9 +44,10 @@ class RingTest(unittest.TestCase):
     def test_strength(self):
         def strength(**how):
             return rings(*circle("ABC", **how))[0]["strength"]
-        self.assertEqual(strength(step=48, back=50_000), 0.6)
-        self.assertEqual(strength(step=36, back=50_000), 0.8)  # ровно 3 дня
-        self.assertEqual(strength(step=48, back=80_000), 0.8)
+        self.assertEqual(strength(step=48, back=500_000), 0.6)
+        self.assertEqual(strength(step=36, back=500_000), 0.8)  # ровно 3 дня
+        self.assertEqual(strength(step=48, back=799_999), 0.6)
+        self.assertEqual(strength(step=48, back=800_000), 0.8)
         self.assertEqual(strength(step=1), 1.0)
 
     def test_length_is_from_3_to_6(self):
@@ -56,31 +57,53 @@ class RingTest(unittest.TestCase):
 
     def test_window_is_7_days(self):
         self.assertEqual(len(rings(*circle("ABC", step=3.5 * DAY))), 1)
+        self.assertEqual(rings(*circle("ABC", step=3.5 * DAY + 0.01)), [])
         self.assertEqual(rings(*circle("ABC", step=5 * DAY)), [])  # кольцо за 10 дней
 
     def test_wrong_time_order_is_not_a_ring(self):
-        self.assertEqual(rings((0, "C", "A", 100), (1, "B", "C", 100), (2, "A", "B", 100)), [])
+        self.assertEqual(rings((0, "C", "A", 200_000), (1, "B", "C", 200_000), (2, "A", "B", 200_000)), [])
 
     def test_ring_is_found_from_any_first_sender(self):
         # C -> A раньше A -> B: круг начал C, порядок по времени верный.
-        found = rings((0, "C", "A", 100), (1, "A", "B", 100), (2, "B", "C", 100))
+        found = rings((0, "C", "A", 200_000), (1, "A", "B", 200_000), (2, "B", "C", 200_000))
         self.assertEqual([r["facts"]["cycle"] for r in found], [["C", "A", "B"]])
 
     def test_half_of_money_must_return(self):
-        self.assertEqual(rings(*circle("ABC", back=30_000)), [])
-        self.assertEqual(rings(*circle("ABC", back=49_999)), [])
-        self.assertEqual(len(rings(*circle("ABC", back=50_000))), 1)
+        self.assertEqual(rings(*circle("ABC", back=300_000)), [])
+        self.assertEqual(rings(*circle("ABC", back=499_999)), [])
+        self.assertEqual(len(rings(*circle("ABC", back=500_000))), 1)
+
+    def test_small_debts_are_not_a_ring(self):
+        self.assertEqual(rings(*circle("ABC", kzt=500)), [])  # друзья вернули друг другу долги
+        self.assertEqual(rings(*circle("ABC", kzt=199_999)), [])
+        self.assertEqual(len(rings(*circle("ABC", kzt=200_000))), 1)
+        # Порог для начала круга: дальше сумма может уменьшаться.
+        self.assertEqual(len(rings(*circle("ABC", kzt=200_000, back=150_000))), 1)
+
+    def test_money_may_at_most_double(self):
+        def grown(kzt):
+            return rings((0, "A", "B", 250_000), (1, "B", "C", kzt), (2, "C", "A", 250_000))
+        self.assertEqual(len(grown(500_000)), 1)
+        self.assertEqual(grown(500_001), [])
+
+    def test_account_is_not_passed_twice(self):
+        # A -> B -> C -> B -> A: деньги дважды прошли через B, это не круг.
+        there_and_back = [(n, a, b, 500_000) for n, (a, b) in enumerate(["AB", "BC", "CB", "BA"])]
+        self.assertEqual(rings(*there_and_back), [])
+
+    def test_transfers_in_the_same_second(self):
+        self.assertEqual(len(rings(*circle("ABC", step=0, start=1))), 1)
 
     def test_every_step_must_carry_similar_money(self):
-        self.assertEqual(rings((0, "A", "B", 1_000_000), (1, "B", "C", 100), (2, "C", "A", 900_000)), [])
-        self.assertEqual(rings((0, "A", "B", 1_000), (1, "B", "C", 500_000), (2, "C", "A", 500_000)), [])
+        self.assertEqual(rings((0, "A", "B", 1_000_000), (1, "B", "C", 200_000), (2, "C", "A", 900_000)), [])
+        self.assertEqual(rings((0, "A", "B", 200_000), (1, "B", "C", 500_000), (2, "C", "A", 500_000)), [])
 
     def test_same_ring_is_found_once_with_its_strongest_pass(self):
-        found = rings(*circle("ABC", back=60_000), *circle("BCA", start=10 * DAY))
+        found = rings(*circle("ABC", back=600_000), *circle("BCA", start=10 * DAY))
         self.assertEqual([(r["strength"], r["tx_ids"]) for r in found], [(1.0, ["T4", "T5", "T6"])])
 
     def test_account_in_two_rings_gets_one_strongest_result(self):
-        table = transfers(*circle("ABC", back=60_000), *circle("ADE", start=20 * DAY))
+        table = transfers(*circle("ABC", back=600_000), *circle("ADE", start=20 * DAY))
         self.assertEqual(len(find_rings(table, build_graph(table))[0]), 2)
         found = find_ring(table, build_graph(table))
         self.assertEqual(sorted(r["account"] for r in found), ["A", "B", "C", "D", "E"])
@@ -92,11 +115,11 @@ class RingTest(unittest.TestCase):
 
     def test_dates_without_time(self):
         found = rings(*circle("ABC", step=DAY))[0]
-        self.assertEqual((found["kind"], found["facts"]["span_hours"], found["strength"]), ("no_time", None, 1.0))
+        self.assertEqual((found["kind"], found["facts"]["span_hours"], found["strength"]), ("no_time", None, 0.8))  # без времени нет бонуса за скорость
 
     def test_search_stops_at_the_limit_with_a_warning(self):
         # Мелкие переводы первыми, но поиск начинает с крупных: кольцо успевает найтись.
-        noise = [(n / 100, a, b, 10) for n in range(20) for a in "PQRS" for b in "PQRS" if a != b]
+        noise = [(n / 100, a, b, 200_000) for n in range(20) for a in "PQRS" for b in "PQRS" if a != b]
         with mock.patch("backend.rules.ring.RING_MAX_STEPS", 50), self.assertLogs("backend.rules.ring", "WARNING"):
             found = rings(*noise, *circle("ABC"))
         self.assertIn(["A", "B", "C"], [ring["facts"]["cycle"] for ring in found])
@@ -121,7 +144,7 @@ class RingTest(unittest.TestCase):
 
     def test_paused_search_continues_from_the_same_place(self):
         # Доля в один шаг: поиск много раз прерывается, но итог такой же, как без перерывов.
-        rows = [(n, a, b, 100) for n, (a, b) in enumerate(["AB", "BC", "BD", "CA", "DC", "CE", "EA", "DA", "AB", "BC", "CA"])]
+        rows = [(n, a, b, 200_000) for n, (a, b) in enumerate(["AB", "BC", "BD", "CA", "DC", "CE", "EA", "DA", "AB", "BC", "CA"])]
         table = transfers(*rows)
         graph = build_graph(table)
 

@@ -56,13 +56,22 @@ class UploadTest(unittest.TestCase):
         self.assertEqual([r["rule"] for r in fan()], ["fan"] * 20)
 
     def test_ring_returns_each_ring_once(self):
-        rows = ["1,2026-11-01 10:00:00,A,B,100", "2,2026-11-01 11:00:00,B,C,100", "3,2026-11-01 12:00:00,C,A,100"]
+        rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000", "3,2026-11-01 12:00:00,C,A,200000"]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         answer = ring()
         self.assertEqual([r["facts"]["cycle"] for r in answer["rings"]], [["A", "B", "C"]])
-        self.assertEqual(answer["unchecked"], 0)
+        self.assertEqual((answer["rings_total"], answer["unchecked"]), (1, 0))
+        self.assertEqual([(r["account"], r["rule"], r["points"]) for r in answer["accounts"]],
+                         [("A", "ring", 35), ("B", "ring", 35), ("C", "ring", 35)])
         with mock.patch("backend.rules.ring.RING_MAX_STEPS", 1), self.assertLogs("backend.rules.ring", "WARNING"):
             self.assertGreater(ring()["unchecked"], 0)
+
+    def test_ring_answer_is_short_even_with_many_rings(self):
+        rows = [f"{x}{a}{b},2026-11-01 1{n}:00:00,{a}{x},{b}{x},200000"
+                for x in range(25) for n, (a, b) in enumerate(["AB", "BC", "CA"])]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        answer = ring()
+        self.assertEqual((len(answer["accounts"]), len(answer["rings"]), answer["rings_total"]), (20, 20, 25))
 
     def test_graph_stats_counts_hubs(self):
         rows = [f"{s},2026-11-01 10:00:00,S{s},SHOP,100" for s in range(100)]
@@ -114,6 +123,15 @@ class HttpTest(unittest.TestCase):
         self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")
         with mock.patch("backend.main.MAX_FILE_MB", 0.0001):  # около 105 байт
             self.assert_error(self.ask("upload", "x" * 200), "file_too_large")
+
+    def test_skipped_file_does_not_run_formulas(self):
+        # Excel выполняет ячейку, которая начинается с =, +, - или @. Числа при этом портить нельзя.
+        rows = ["1,2026-11-01,=HYPERLINK(1),=HYPERLINK(1),5", "2,2026-11-01,@a,B,-500", "3,2026-11-01,A,B,+5+1"]
+        self.ask("upload", "\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        lines = self.ask("skipped")[1].decode("utf-8-sig").splitlines()[1:]
+        self.assertEqual([line.split(";")[2:] for line in lines], [
+            ["1", "2026-11-01", "'=HYPERLINK(1)", "'=HYPERLINK(1)", "5"], ["2", "2026-11-01", "'@a", "B", "-500"],
+            ["3", "2026-11-01", "A", "B", "'+5+1"]])
 
     def test_skipped_rows_can_be_downloaded_even_after_refusal(self):
         header = "tx_id,timestamp,from_account,to_account,amount"

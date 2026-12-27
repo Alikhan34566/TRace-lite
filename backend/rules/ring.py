@@ -7,7 +7,7 @@ import pandas as pd
 
 from backend.config import (
     RING_BASE_STRENGTH, RING_BONUS, RING_FAST_DAYS, RING_HIGH_RETAINED_SHARE, RING_MAX_LENGTH, RING_MAX_STEPS,
-    RING_MIN_LENGTH, RING_MIN_RETAINED_SHARE, RING_WINDOW_DAYS,
+    RING_MIN_AMOUNT_KZT, RING_MIN_LENGTH, RING_MIN_RETAINED_SHARE, RING_WINDOW_DAYS,
 )
 from backend.rules.base import by_time, make_result
 
@@ -39,7 +39,8 @@ def walk(moves, unchecked):
 
     budget = RING_MAX_STEPS
     # Крупные суммы первыми: им достанутся и оставшиеся шаги. Место поиска: (цепочка, номер следующего перевода).
-    queue = [[([first], next_after(first))] for first in sorted(moves, key=lambda move: -move.kzt)]
+    starts = sorted((move for move in moves if move.kzt >= RING_MIN_AMOUNT_KZT), key=lambda move: -move.kzt)
+    queue = [[([first], next_after(first))] for first in starts]
     while queue and budget:
         share, unfinished = fair_share(budget, len(queue)), []
         for places in queue:
@@ -84,7 +85,8 @@ def find_rings(table, graph):
         span = pd.Timedelta(chain[-1].when - chain[0].when)
         no_time = all(move.when % DAY == 0 for move in chain)  # все переводы ровно в полночь
         share = min(chain[-1].kzt / chain[0].kzt, 1)
-        strength = (RING_BASE_STRENGTH + RING_BONUS * (span <= pd.Timedelta(days=RING_FAST_DAYS))
+        fast = not no_time and span <= pd.Timedelta(days=RING_FAST_DAYS)
+        strength = (RING_BASE_STRENGTH + RING_BONUS * fast
                     + RING_BONUS * (share >= RING_HIGH_RETAINED_SHARE))
         cycle = [move.src for move in chain]
         ring = {
@@ -112,12 +114,16 @@ def find_rings(table, graph):
     return [ring for _, ring in sorted(best.values(), key=lambda pair: pair[0], reverse=True)], len(unchecked)
 
 
-def find_ring(table, graph):
+def ring_accounts(rings):
     """Результат для каждого счёта, который прошли деньги. Счёт из нескольких колец получает самое сильное."""
     results = {}
-    rings, _ = find_rings(table, graph)
     for ring in rings:
         for account in ring["facts"]["cycle"]:
             if account not in results:
                 results[account] = make_result(account, "ring", ring["strength"], ring["facts"], ring["tx_ids"], ring["kind"])
     return list(results.values())
+
+
+def find_ring(table, graph):
+    """Как у остальных правил: список результатов по счетам."""
+    return ring_accounts(find_rings(table, graph)[0])

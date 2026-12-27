@@ -35,6 +35,8 @@ def read_rows(data):
         rows = [(reader.line_num, row) for row in reader if any(field.strip() for field in row)]
     except (UnicodeDecodeError, csv.Error):
         raise LoadError("not_csv")
+    if rows and rows[0][1][0].lower() == "sep=":  # служебная строка Excel с разделителем
+        rows = rows[1:]
     if not rows:
         raise LoadError("empty_file")
 
@@ -61,7 +63,8 @@ def parse_dates(text):
     """Понимает 2026-12-01 14:05 и 01.12.2026 14:05. Время со смещением переводит в местное."""
     text = text.str.replace(r"^(\d{2})\.(\d{2})\.(\d{4})(?!\d)", r"\3-\2-\1", regex=True)
     # Без маски pandas примет "now" и "2026" и подставит выдуманное время.
-    full_date = text.where(text.str.match(r"\d{4}-\d{2}-\d{2}"))
+    # Годы 1900-2099: дальше pandas переполняется при сдвиге пояса.
+    full_date = text.where(text.str.match(r"(?:19|20)\d{2}-\d{2}-\d{2}"))
     # Даты со смещением и без него разбираем отдельно: в общей колонке pandas переносит смещение на соседние строки.
     has_offset = text.str.contains(r"[T ].*(?:Z|[+-][\d:]+)$")
     with_offset, local = (
@@ -85,12 +88,13 @@ def load_csv(data):
         table["currency"] = ""
     table["currency"] = table["currency"].str.upper().replace("", "KZT")
     amount, when = parse_amounts(table["amount"]), parse_dates(table["timestamp"])
+    amount_kzt = (amount * table["currency"].map(RATES)).round(2)
 
     # Берётся первая подходящая причина, поэтому сумма причин равна числу пропущенных строк.
     reason = np.select([
         table["amount"] == "",
         ~np.isfinite(amount * max(RATES.values())),
-        amount <= 0,
+        (amount <= 0) | (amount_kzt == 0),
         when.isna(),
         table["tx_id"] == "",
         (table["from_account"] == "") | (table["to_account"] == ""),
@@ -115,6 +119,5 @@ def load_csv(data):
     if skipped / total > MAX_BROKEN_SHARE:
         raise LoadError("too_many_broken", skipped_rows, **report)
 
-    table["timestamp"], table["amount"] = when, amount
-    table["amount_kzt"] = (amount * table["currency"].map(RATES)).round(2)
+    table["timestamp"], table["amount"], table["amount_kzt"] = when, amount, amount_kzt
     return table[good].reset_index(drop=True), report, skipped_rows
