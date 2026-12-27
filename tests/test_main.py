@@ -12,7 +12,7 @@ import uvicorn
 from fastapi import UploadFile
 
 from backend.loader import LoadError
-from backend.main import app, fan, transit, upload
+from backend.main import app, fan, graph_stats, transit, upload
 
 
 def send(text):
@@ -24,14 +24,22 @@ class UploadTest(unittest.TestCase):
     def test_table_stays_in_memory_for_rules(self):
         send("tx_id,timestamp,from_account,to_account,amount,currency\n1,2026-11-01,A,B,10,USD")
         self.assertEqual(app.state.table.amount_kzt.tolist(), [5000])
+        table, graph = app.state.table, app.state.graph
+        self.assertEqual(list(graph.edges), [("A", "B")])
         # Отклонённый файл не стирает прошлую загрузку
         with self.assertRaises(LoadError):
             send("tx_id\n1")
-        self.assertEqual(len(app.state.table), 1)
+        self.assertIs(app.state.table, table)
+        self.assertIs(app.state.graph, graph)
+        # Граф не построился: таблица без своего графа не сохраняется
+        with mock.patch("backend.main.build_graph", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            send("tx_id,timestamp,from_account,to_account,amount\n2,2026-11-01,C,D,10")
+        self.assertIs(app.state.table, table)
+        self.assertIs(app.state.graph, graph)
 
     def test_rules_need_a_file_first(self):
         app.state.table = None
-        for endpoint in (transit, fan):
+        for endpoint in (transit, fan, graph_stats):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
             self.assertEqual(caught.exception.code, "no_file")
@@ -46,6 +54,12 @@ class UploadTest(unittest.TestCase):
         rows = [f"{x}-{s},2026-11-01 10:00:00,S{s},X{x},100" for x in range(25) for s in range(20)]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in fan()], ["fan"] * 20)
+
+    def test_graph_stats_counts_hubs(self):
+        rows = [f"{s},2026-11-01 10:00:00,S{s},SHOP,100" for s in range(100)]
+        rows += [f"ab{i},2026-11-01 10:00:00,A,B,100" for i in range(2)]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertEqual(graph_stats(), {"nodes": 103, "edges": 101, "hubs": 1})
 
 
 class HttpTest(unittest.TestCase):
@@ -84,6 +98,7 @@ class HttpTest(unittest.TestCase):
     def test_errors_have_status_and_code(self):
         app.state.table = app.state.skipped_rows = None
         self.assert_error(self.ask("rules/fan"), "no_file")
+        self.assert_error(self.ask("graph/stats"), "no_file")
         self.assert_error(self.ask("skipped"), "no_file")
         self.assert_error(self.ask("upload", "x", field="wrong"), "bad_request")
         self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")

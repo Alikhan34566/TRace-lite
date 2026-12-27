@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
+from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.rules.fan import find_fan
 from backend.rules.transit import find_transit
@@ -19,6 +20,7 @@ I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
 app = FastAPI(title="TRACE Lite")
 # shortcut: одна таблица на весь сервер, разделить по сессиям, если аналитиков станет несколько
 app.state.table = None
+app.state.graph = None  # строится один раз при загрузке, правила его не перестраивают
 app.state.skipped_rows = None  # из последнего файла, даже если его не приняли: так видно, что исправить
 
 
@@ -38,10 +40,12 @@ def upload(file: UploadFile):
     if file.size > MAX_FILE_MB * 1024 * 1024:
         raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
     try:
-        app.state.table, report, app.state.skipped_rows = load_csv(file.file.read())
+        table, report, app.state.skipped_rows = load_csv(file.file.read())
     except LoadError as error:
         app.state.skipped_rows = error.skipped_rows
         raise
+    # сначала граф, потом обе записи разом: таблица не остаётся без своего графа
+    app.state.table, app.state.graph = table, build_graph(table)
     return report
 
 
@@ -75,3 +79,12 @@ def transit():
 def fan():
     """Для отладки: счета с самым сильным веером."""
     return find_fan(loaded_table())[:TOP_ACCOUNTS]
+
+
+@app.get("/api/graph/stats")
+def graph_stats():
+    """Для отладки: размер графа и число хабов."""
+    loaded_table()
+    graph = app.state.graph
+    return {"nodes": graph.number_of_nodes(), "edges": graph.number_of_edges(),
+            "hubs": sum(hub for _, hub in graph.nodes(data="is_hub"))}
