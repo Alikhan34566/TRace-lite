@@ -29,5 +29,7 @@
   "rule.fan.fan_in": "Веер внутрь: {senders} разных отправителей за {window_days} дней",
   "rule.fan.fan_out": "Веер наружу: {receivers} разных получателей за {window_days} дней",
   "rule.fan.gather_scatter": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, обычно через {median_delay_hours} ч",
-  "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно"
+  "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно",
+  "rule.ring.reason": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту за {span_hours} ч, вернулось {retained_percent}%",
+  "rule.ring.no_time": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту, вернулось {retained_percent}%, точное время неизвестно"
 }

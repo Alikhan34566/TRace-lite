@@ -12,7 +12,7 @@ import uvicorn
 from fastapi import UploadFile
 
 from backend.loader import LoadError
-from backend.main import app, fan, graph_stats, transit, upload
+from backend.main import app, fan, graph_stats, ring, transit, upload
 
 
 def send(text):
@@ -39,7 +39,7 @@ class UploadTest(unittest.TestCase):
 
     def test_rules_need_a_file_first(self):
         app.state.table = None
-        for endpoint in (transit, fan, graph_stats):
+        for endpoint in (transit, fan, ring, graph_stats):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
             self.assertEqual(caught.exception.code, "no_file")
@@ -54,6 +54,11 @@ class UploadTest(unittest.TestCase):
         rows = [f"{x}-{s},2026-11-01 10:00:00,S{s},X{x},100" for x in range(25) for s in range(20)]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in fan()], ["fan"] * 20)
+
+    def test_ring_returns_each_ring_once(self):
+        rows = ["1,2026-11-01 10:00:00,A,B,100", "2,2026-11-01 11:00:00,B,C,100", "3,2026-11-01 12:00:00,C,A,100"]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertEqual([r["facts"]["cycle"] for r in ring()], [["A", "B", "C"]])
 
     def test_graph_stats_counts_hubs(self):
         rows = [f"{s},2026-11-01 10:00:00,S{s},SHOP,100" for s in range(100)]
@@ -98,6 +103,7 @@ class HttpTest(unittest.TestCase):
     def test_errors_have_status_and_code(self):
         app.state.table = app.state.skipped_rows = None
         self.assert_error(self.ask("rules/fan"), "no_file")
+        self.assert_error(self.ask("rules/ring"), "no_file")
         self.assert_error(self.ask("graph/stats"), "no_file")
         self.assert_error(self.ask("skipped"), "no_file")
         self.assert_error(self.ask("upload", "x", field="wrong"), "bad_request")

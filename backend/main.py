@@ -13,6 +13,7 @@ from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.rules.fan import find_fan
+from backend.rules.ring import find_rings
 from backend.rules.transit import find_transit
 
 I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
@@ -79,6 +80,12 @@ def transit():
 def fan():
     """Для отладки: счета с самым сильным веером."""
     return find_fan(loaded_table())[:TOP_ACCOUNTS]
+
+
+@app.get("/api/rules/ring")
+def ring():
+    """Для отладки: все кольца, без обрезки списка."""
+    return find_rings(loaded_table(), app.state.graph)
 
 
 @app.get("/api/graph/stats")

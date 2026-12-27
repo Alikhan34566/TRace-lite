@@ -166,7 +166,9 @@ class TextsTest(unittest.TestCase):
             for key, facts in (("transit.reason", ["share_out_percent", "hours"]), ("transit.no_time", ["share_out_percent"]),
                                ("fan.fan_in", ["senders", "window_days"]), ("fan.fan_out", ["receivers", "window_days"]),
                                ("fan.gather_scatter", ["senders", "receivers", "median_delay_hours"]),
-                               ("fan.gather_scatter_no_time", ["senders", "receivers"])):
+                               ("fan.gather_scatter_no_time", ["senders", "receivers"]),
+                               ("ring.reason", ["length", "span_hours", "retained_percent"]),
+                               ("ring.no_time", ["length", "retained_percent"])):
                 for fact in facts:
                     self.assertIn("{%s}" % fact, texts[f"rule.{key}"])
 

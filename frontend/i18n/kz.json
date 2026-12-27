@@ -29,5 +29,7 @@
   "rule.fan.fan_in": "Кіріс желпуіші: {window_days} күнде {senders} түрлі жіберуші",
   "rule.fan.fan_out": "Шығыс желпуіші: {window_days} күнде {receivers} түрлі алушы",
   "rule.fan.gather_scatter": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, әдетте {median_delay_hours} сағаттан кейін",
-  "rule.fan.gather_scatter_no_time": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, нақты уақыты белгісіз"
+  "rule.fan.gather_scatter_no_time": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, нақты уақыты белгісіз",
+  "rule.ring.reason": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), {span_hours} сағатта бірінші шотқа қайта оралды, {retained_percent}% қайтты",
+  "rule.ring.no_time": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), бірінші шотқа қайта оралды, {retained_percent}% қайтты, нақты уақыты белгісіз"
 }
