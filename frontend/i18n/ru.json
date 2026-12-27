@@ -35,6 +35,6 @@
   "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно",
   "rule.ring.reason": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту за {span_hours} ч, вернулось {retained_percent}%",
   "rule.ring.no_time": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту, вернулось {retained_percent}%, точное время неизвестно",
-  "rule.structuring.out": "Дробление: отправил суммы чуть ниже порога (переводов: {count}) по {min_thousand}–{max_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸",
-  "rule.structuring.in": "Дробление: получил от разных людей суммы чуть ниже порога (переводов: {count}) по {min_thousand}–{max_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸"
+  "rule.structuring.out": "Дробление: отправил суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸",
+  "rule.structuring.in": "Дробление: получил от разных людей суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸"
 }

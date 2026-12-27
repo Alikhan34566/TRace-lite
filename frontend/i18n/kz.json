@@ -35,6 +35,6 @@
   "rule.fan.gather_scatter_no_time": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, нақты уақыты белгісіз",
   "rule.ring.reason": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), {span_hours} сағатта бірінші шотқа қайта оралды, {retained_percent}% қайтты",
   "rule.ring.no_time": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), бірінші шотқа қайта оралды, {retained_percent}% қайтты, нақты уақыты белгісіз",
-  "rule.structuring.out": "Бөлшектеу: шектен сәл төмен сомалар жіберді (аударым саны: {count}), әрқайсысы {min_thousand}–{max_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸",
-  "rule.structuring.in": "Бөлшектеу: әртүрлі адамдардан шектен сәл төмен сомалар алды (аударым саны: {count}), әрқайсысы {min_thousand}–{max_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸"
+  "rule.structuring.out": "Бөлшектеу: шектен сәл төмен сомалар жіберді (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸",
+  "rule.structuring.in": "Бөлшектеу: әртүрлі адамдардан шектен сәл төмен сомалар алды (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸"
 }

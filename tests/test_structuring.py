@@ -38,7 +38,7 @@ class StructuringMathTest(unittest.TestCase):
             "reason_key": "rule.structuring.out",
             "facts": {"direction": "out", "count": 3, "window_hours": 47.0, "amounts_kzt": [999_999, 800_000, 900_000],
                       "total_kzt": 2_699_999, "threshold_kzt": 1_000_000,
-                      "days": 2, "min_thousand": 800, "max_thousand": 999, "total_million": 2.7},
+                      "days": 2, "range_thousand": "800–999", "total_million": "2,7", "episodes": 1, "episodes_million": "2,7"},
             "tx_ids": ["T1", "T3", "T4"],
         })
         json.dumps(result)
@@ -86,6 +86,42 @@ class StructuringMathTest(unittest.TestCase):
         self.assertEqual((result["account"], result["facts"]["direction"], result["reason_key"]),
                          ("X", "in", "rule.structuring.in"))
         self.assertEqual([r["account"] for r in find_structuring(transfers(*sent(3)))], ["X"])
+
+    def test_two_senders_are_enough(self):
+        rows = [(0, "S1", "X", 900_000), (1, "S1", "X", 900_000), (2, "S2", "X", 900_000)]
+        self.assertEqual(self.one(*rows)["facts"]["direction"], "in")
+
+    def test_business_that_does_not_avoid_the_threshold_is_silent(self):
+        def clients(*amounts):
+            return self.one(*[(n * 5, f"S{n}", "X", kzt) for n, kzt in enumerate(amounts)])
+        self.assertIsNone(clients(850_000, 900_000, 950_000, 990_000, 1_000_000, 1_400_000))  # половина от числа в полосе
+        self.assertIsNotNone(clients(850_000, 900_000, 950_000, 990_000, 1_400_000))
+        self.assertIsNotNone(clients(*[900_000] * 5, 1_000_000, 1_400_000))  # два из пяти: ещё мало
+        # Долгий сбор ниже порога постоянством не оправдать
+        self.assertIsNotNone(clients(*[900_000] * 60))
+        # Крупные исходящие ничего не говорят о том, как счёт получает
+        self.assertIsNotNone(self.one(*[(n, f"S{n}", "X", 900_000) for n in range(3)], (90, "X", "R", 2_000_000), (91, "X", "R", 2_000_000)))
+
+    def test_all_episodes_are_counted(self):
+        facts = self.one(*sent(3), *sent(4, start=10 * DAY), *sent(2, start=20 * DAY))["facts"]
+        self.assertEqual((facts["count"], facts["episodes"], facts["episodes_million"]), (4, 2, "6,3"))
+        month = self.one(*sent(30, hours_between=DAY))["facts"]
+        self.assertEqual((month["count"], month["episodes"], month["episodes_million"]), (3, 10, "27"))
+
+    def test_salary_does_not_hide_structuring_in_another_week(self):
+        result = self.one(*payday(0), *payday(15), *sent(3, 1, start=8 * DAY))
+        self.assertEqual((result["facts"]["count"], result["facts"]["episodes"]), (3, 1))
+
+    def test_newcomers_do_not_break_a_payday(self):
+        # Восьмерым платили и раньше, двое новые. Кусок того же дня из новичков отдельно не проверяем.
+        self.assertIsNone(self.one(*payday(0, staff="ABCDEFGH"), *payday(15, staff="ABCDEFGHIJ")))
+
+    def test_larger_total_wins_when_windows_are_equal(self):
+        self.assertEqual(self.one(*sent(3), *sent(3, kzt=950_000, start=10 * DAY))["tx_ids"], ["T4", "T5", "T6"])
+
+    def test_strongest_accounts_go_first(self):
+        weak, strong = [(n, "A", "R", 900_000) for n in range(3)], [(n, "B", "R2", 900_000) for n in range(6)]
+        self.assertEqual([r["account"] for r in find_structuring(transfers(*weak, *strong))], ["B", "A"])
 
     def test_senders_are_counted_inside_the_window(self):
         rows = [(n, "S", "X", 900_000) for n in range(4)] + [(10 * DAY + n, f"S{n}", "X", 900_000) for n in range(3)]
@@ -145,8 +181,8 @@ class StructuringMathTest(unittest.TestCase):
             for result in found:
                 with self.subTest(language=language, key=result["reason_key"]):
                     text = texts[result["reason_key"]].format(**result["facts"])
-                    self.assertIn("900–900", text)
-                    self.assertIn("2.7", text)
+                    self.assertIn(" 900 ", text)
+                    self.assertIn("2,7", text)
 
 
 class StructuringDemoTest(unittest.TestCase):
@@ -155,6 +191,14 @@ class StructuringDemoTest(unittest.TestCase):
         cls.table, *_ = load_csv((DATA / "demo.csv").read_bytes())
         with open(DATA / "answers.csv", encoding="utf-8") as f:
             cls.hidden = [row for row in csv.DictReader(f) if row["scheme"] == "structuring"]
+
+    def test_demo_has_honest_payments_just_below_the_threshold(self):
+        # Без них demo.csv не проверяет ложные тревоги
+        honest = self.table[self.table["amount_kzt"].between(800_000, 999_999) & ~self.table["tx_id"].isin(
+            [row["tx_id"] for row in self.hidden])]
+        self.assertGreater(len(honest), 30)
+        with mock.patch("backend.rules.structuring.STRUCT_ABOVE_SHARE", 99):
+            self.assertGreater(len(find_structuring(self.table)), 1)
 
     def test_only_hidden_scheme_is_found(self):
         # Значит, честные магазин и фирма получают 0 баллов

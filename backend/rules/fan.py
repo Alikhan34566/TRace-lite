@@ -26,18 +26,21 @@ def median_delay(incoming, outgoing):
     return float(np.median(delays)) if len(delays) else None
 
 
-def is_regular(week, outgoing, min_gap_days=0):
-    """Большинству получателей похожую сумму платили и в другие недели: так выглядят зарплаты.
+def paid_similar(week, other):
+    """Получатели из week, которым похожую сумму платили и среди переводов other.
 
-    Если похожий перевод был ближе min_gap_days, получатель не считается: зарплату так часто не платят.
+    Для каждой суммы ищем одну ближайшую, а не сравниваем все со всеми: иначе тысячи переводов
+    одному получателю заняли бы минуты. На логарифмах «отличие до 30%» становится обычным расстоянием.
     """
-    pairs = week.merge(outgoing.drop(week.index), on="to_account", suffixes=("", "_other"))
-    now, other = pairs["amount_kzt"], pairs["amount_kzt_other"]
-    similar = (now - other).abs() <= FAN_REGULAR_TOLERANCE * np.maximum(now, other)
-    # По датам, а не по часам: зарплата в пятницу утром после пятницы вечером пришла через неделю
-    gap = (pairs["timestamp"].dt.normalize() - pairs["timestamp_other"].dt.normalize()).abs()
-    often = gap < pd.Timedelta(days=min_gap_days)
-    regular = set(pairs["to_account"][similar]) - set(pairs["to_account"][similar & often])
+    now, before = (side[["to_account"]].assign(size=np.log(side["amount_kzt"])).sort_values("size") for side in (week, other))
+    pairs = pd.merge_asof(now, before.assign(found=True), on="size", by="to_account", direction="nearest",
+                          tolerance=-np.log(1 - FAN_REGULAR_TOLERANCE) + 1e-9)
+    return set(pairs["to_account"][pairs["found"].notna()])
+
+
+def is_regular(week, outgoing):
+    """Большинству получателей похожую сумму платили и в другие недели: так выглядят зарплаты."""
+    regular = paid_similar(week, outgoing.drop(week.index))
     return len(regular) >= FAN_REGULAR_SHARE * week["to_account"].nunique()
 
 

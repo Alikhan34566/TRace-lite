@@ -56,7 +56,8 @@ def firm_income(firms, clients):
             if day in PAYDAYS or day + 1 in PAYDAYS:
                 continue
             client = clients[i * CLIENTS_PER_FIRM + day % CLIENTS_PER_FIRM]
-            add(at(day, 9, 18), client, firm, rng.randrange(1_200_000, 2_200_000, 1000))
+            # 700 тыс. - 1,5 млн: часть честных платежей попадает чуть ниже порога, правило дробления должно молчать
+            add(at(day, 9, 18), client, firm, 700_000 + rng.randrange(0, 1_000_000, 1000) * 8 // 10 // 1000 * 1000)
 
 
 def background(people, firms, shops):

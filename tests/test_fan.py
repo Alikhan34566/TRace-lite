@@ -1,6 +1,7 @@
 """Запуск из корня проекта: python -m unittest tests.test_fan"""
 import csv
 import json
+import time
 import unittest
 
 from backend.loader import load_csv
@@ -72,6 +73,20 @@ class FanMathTest(unittest.TestCase):
         self.assertEqual(self.one(*gather(20), *scatter(2, start=20, kzt=100_000))["facts"]["type"], "fan_in")
         self.assertEqual(self.one(*gather(20), *scatter(3, start=19 + 47, kzt=60_000))["facts"]["type"], "gather_scatter")
         self.assertEqual(self.one(*gather(20), *scatter(3, start=19 + 48, kzt=60_000))["facts"]["type"], "fan_in")
+
+    def test_similar_amount_is_within_30_percent(self):
+        for kzt, silent in ((7_000, True), (6_999, False), (14_285, True), (14_287, False)):
+            with self.subTest(kzt=kzt):
+                result = self.one(*scatter(30), *scatter(30, start=15 * DAY, kzt=kzt))
+                self.assertEqual(result is None, silent)
+
+    def test_many_payments_to_one_account_are_fast(self):
+        # Раньше каждый перевод сравнивался с каждым: 5000 на 5000 занимали секунды и гигабайты
+        rows = [(n / 1000, "X", "R", 1_000 + n) for n in range(5_000)]
+        rows += [(20 * DAY + n / 1000, "X", "R", 1_000 + n) for n in range(5_000)] + scatter(20, start=6)
+        began = time.perf_counter()
+        self.assertEqual(self.one(*rows)["facts"]["type"], "fan_out")
+        self.assertLess(time.perf_counter() - began, 1.5)
 
     def test_gathered_money_must_be_scattered(self):
         def kind(*scattered):
