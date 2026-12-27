@@ -4,28 +4,26 @@ import io
 import json
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, Response, UploadFile
+from fastapi import FastAPI, Query, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from backend.config import MAX_FILE_MB, TOP_ACCOUNTS
+from backend.config import LEVEL_RED, MAX_FILE_MB, SCORE_MAX, TOP_ACCOUNTS
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
-from backend.rules.account_age import find_account_age
-from backend.rules.fan import find_fan
-from backend.rules.ring import find_rings, ring_accounts
-from backend.rules.spike import find_spike
-from backend.rules.structuring import find_structuring
-from backend.rules.transit import find_transit
+from backend.scoring import run_rules, score_accounts
 
 I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
+Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
 
 app = FastAPI(title="TRACE Lite")
 # shortcut: одна таблица на весь сервер, разделить по сессиям, если аналитиков станет несколько
 app.state.table = None
 app.state.graph = None  # строится один раз при загрузке, правила его не перестраивают
+app.state.results = None  # ответы правил, считаются один раз при загрузке
+app.state.cards = None  # счёт -> карточка с оценкой, самые высокие оценки первыми
 app.state.skipped_rows = None  # из последнего файла, даже если его не приняли: так видно, что исправить
 
 
@@ -49,8 +47,11 @@ def upload(file: UploadFile):
     except LoadError as error:
         app.state.skipped_rows = error.skipped_rows
         raise
-    # сначала граф, потом обе записи разом: таблица не остаётся без своего графа
-    app.state.table, app.state.graph = table, build_graph(table)
+    graph = build_graph(table)
+    results = run_rules(table, graph)
+    cards = score_accounts(table, graph, results)
+    # Сначала всё считаем, потом пишем разом: таблица не остаётся без своего графа и оценок
+    app.state.table, app.state.graph, app.state.results, app.state.cards = table, graph, results, cards
     return report
 
 
@@ -82,42 +83,77 @@ def loaded_table():
     return app.state.table
 
 
+def top(rule):
+    """Самые сильные результаты правила из посчитанных при загрузке."""
+    loaded_table()
+    return app.state.results[rule][:TOP_ACCOUNTS]
+
+
+@app.get("/api/accounts")
+def accounts(min_score: Score = 0, limit: Annotated[int, Query(ge=1)] = 50):
+    """Счета по убыванию оценки. Бонус не бывает главной причиной: сам он ничего не объясняет."""
+    loaded_table()
+    found = [card for card in app.state.cards.values() if card["score"] >= min_score][:limit]
+    return [{"account": card["account"], "score": card["score"], "level": card["level"],
+             "main_reason": next((reason for reason in card["reasons"] if reason["rule"] != "bonus"), None)}
+            for card in found]
+
+
+@app.get("/api/accounts/{account_id:path}")
+def account(account_id: str):
+    """Карточка счёта: оценка, уровень, все причины и сводка."""
+    loaded_table()
+    if account_id not in app.state.cards:
+        raise LoadError("account_not_found", account=account_id)
+    return app.state.cards[account_id]
+
+
+@app.get("/api/summary")
+def summary(threshold: Score = LEVEL_RED):
+    """Сколько счетов каждого уровня и сколько не ниже порога: для ползунка на экране."""
+    loaded_table()
+    cards = app.state.cards.values()
+    return {**{name: sum(card["level"] == name for card in cards) for name in ("green", "yellow", "red")},
+            "threshold": threshold, "above": sum(card["score"] >= threshold for card in cards)}
+
+
 @app.get("/api/rules/transit")
 def transit():
     """Для отладки: счета с самым сильным транзитом."""
-    return find_transit(loaded_table())[:TOP_ACCOUNTS]
+    return top("transit")
 
 
 @app.get("/api/rules/fan")
 def fan():
     """Для отладки: счета с самым сильным веером."""
-    return find_fan(loaded_table())[:TOP_ACCOUNTS]
+    return top("fan")
 
 
 @app.get("/api/rules/ring")
 def ring():
     """Для отладки: самые сильные кольца и их счета. unchecked > 0: показать предупреждение rule_warnings."""
-    rings, unchecked = find_rings(loaded_table(), app.state.graph)
-    return {"accounts": ring_accounts(rings)[:TOP_ACCOUNTS], "rings": rings[:TOP_ACCOUNTS],
-            "rings_total": len(rings), "unchecked": unchecked}
+    accounts = top("ring")
+    rings = app.state.results["rings"]
+    return {"accounts": accounts, "rings": rings[:TOP_ACCOUNTS], "rings_total": len(rings),
+            "unchecked": app.state.results["unchecked"]}
 
 
 @app.get("/api/rules/structuring")
 def structuring():
     """Для отладки: счета с самым сильным дроблением."""
-    return find_structuring(loaded_table())[:TOP_ACCOUNTS]
+    return top("structuring")
 
 
 @app.get("/api/rules/account_age")
 def account_age():
     """Для отладки: новые и спящие счета с самыми крупными суммами."""
-    return find_account_age(loaded_table())[:TOP_ACCOUNTS]
+    return top("account_age")
 
 
 @app.get("/api/rules/spike")
 def spike():
     """Для отладки: счета с самым сильным ростом оборота."""
-    return find_spike(loaded_table())[:TOP_ACCOUNTS]
+    return top("spike")
 
 
 @app.get("/api/graph/stats")

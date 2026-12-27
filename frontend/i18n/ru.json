@@ -7,7 +7,8 @@
     "file_too_large": "Файл больше {max_mb} МБ. Разделите его на части.",
     "too_many_broken": "Битых строк слишком много: {skipped} из {total}. Исправьте их и загрузите файл снова.",
     "no_file": "Файл ещё не загружен. Сначала загрузите CSV с переводами.",
-    "bad_request": "Запрос не распознан. Выберите CSV-файл и загрузите его снова."
+    "bad_request": "Запрос не распознан. Если загружали файл, выберите CSV и загрузите его снова. Если меняли порог или фильтр, укажите целое число от 0 до 100.",
+    "account_not_found": "Счёт {account} не найден в загруженном файле. Проверьте номер счёта."
   },
   "skip_reasons": {
     "bad_row": "Число полей не совпадает с заголовком",
@@ -40,5 +41,13 @@
   "rule.account_age.new": "Новый счёт: первая операция в данных {first_seen_text}, за первые дни получил {amount_million} млн ₸",
   "rule.account_age.dormant": "Спящий счёт: перерыв без операций (дней: {gap_days}), после него оборот за неделю {amount_million} млн ₸",
   "rule.account_age.dormant_small": "Спящий счёт: перерыв (дней: {gap_days}), в нём только мелкие операции (количество: {small_ops}), после него оборот за неделю {amount_million} млн ₸",
-  "rule.spike.reason": "Рост оборота: за неделю с {week_text} больше обычного (×{ratio_text}), {turnover_million} млн ₸ вместо {baseline_text} ₸"
+  "rule.spike.reason": "Рост оборота: за неделю с {week_text} больше обычного (×{ratio_text}), {turnover_million} млн ₸ вместо {baseline_text} ₸",
+  "rule.bonus.reason": "Совпали разные признаки: {groups}",
+  "rule.propagation.reason": "{share_percent}% входящих денег пришло от счёта {source} с оценкой {source_score}",
+  "rule_groups": {
+    "movement": "движение денег",
+    "structure": "структура переводов",
+    "amounts": "суммы чуть ниже порога",
+    "behavior": "поведение счёта"
+  }
 }

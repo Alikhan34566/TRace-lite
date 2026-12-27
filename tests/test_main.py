@@ -11,9 +11,11 @@ from urllib.request import Request, urlopen
 import uvicorn
 from fastapi import UploadFile
 
+from backend.config import SCORE_GROUPS
 from backend.loader import LoadError
-from backend.main import I18N, account_age, app, fan, graph_stats, ring, spike, structuring, transit, upload
+from backend.main import I18N, account, account_age, accounts, app, fan, graph_stats, ring, spike, structuring, summary, transit, upload
 from backend.rules.account_age import find_account_age
+from backend.scoring import run_rules
 
 
 def send(text):
@@ -40,7 +42,7 @@ class UploadTest(unittest.TestCase):
 
     def test_rules_need_a_file_first(self):
         app.state.table = None
-        for endpoint in (transit, fan, ring, structuring, account_age, spike, graph_stats):
+        for endpoint in (transit, fan, ring, structuring, account_age, spike, graph_stats, accounts, summary):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
             self.assertEqual(caught.exception.code, "no_file")
@@ -80,6 +82,64 @@ class UploadTest(unittest.TestCase):
                     text = texts[key].format(**facts)
                     self.assertIn("×9" if key == "rule.spike.reason" else facts["amount_million"], text)
 
+    def send_ring(self):
+        """Кольцо A-B-C по 35 баллов и обычный перевод."""
+        rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000",
+                "3,2026-11-01 12:00:00,C,A,200000", "4,2026-11-01 13:00:00,Y,Z,100"]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+
+    def test_accounts_are_sorted_and_filtered(self):
+        self.send_ring()
+        ring_reason = accounts()[0]["main_reason"]
+        self.assertEqual((ring_reason["rule"], ring_reason["points"]), ("ring", 35))
+        self.assertEqual([(a["account"], a["score"], a["level"]) for a in accounts()],
+                         [("A", 35, "green"), ("B", 35, "green"), ("C", 35, "green"), ("Y", 0, "green"), ("Z", 0, "green")])
+        self.assertIsNone(accounts()[-1]["main_reason"])
+        self.assertEqual([a["account"] for a in accounts(min_score=35)], ["A", "B", "C"])
+        self.assertEqual(accounts(min_score=36), [])
+        self.assertEqual([a["account"] for a in accounts(limit=2)], ["A", "B"])
+
+    def test_bonus_is_never_the_main_reason(self):
+        self.send_ring()
+        bonus, weak = ({"rule": rule, "points": points} for rule, points in (("bonus", 20), ("fan", 7)))
+        app.state.cards["A"]["reasons"] = [bonus, weak]
+        self.assertEqual(accounts(limit=1)[0]["main_reason"], weak)
+
+    def test_account_card(self):
+        self.send_ring()
+        card = account("A")
+        self.assertEqual((card["score"], card["reasons"][0]["tx_ids"], card["summary"]["tx_count"]), (35, ["1", "2", "3"], 2))
+        with self.assertRaises(LoadError) as caught:
+            account("NOBODY")
+        self.assertEqual(caught.exception.code, "account_not_found")
+
+    def test_summary_counts_levels(self):
+        self.send_ring()
+        self.assertEqual(summary(), {"green": 5, "yellow": 0, "red": 0, "threshold": 70, "above": 0})
+        self.assertEqual(summary(threshold=35)["above"], 3)
+
+    def test_rules_run_once_per_upload(self):
+        with mock.patch("backend.main.run_rules", wraps=run_rules) as spy:
+            self.send_ring()
+            accounts(), account("A"), summary(), ring(), transit()
+        self.assertEqual(spy.call_count, 1)
+
+    def test_rejected_file_keeps_old_scores(self):
+        self.send_ring()
+        cards = app.state.cards
+        with self.assertRaises(LoadError):
+            send("tx_id\n1")
+        self.assertIs(app.state.cards, cards)
+
+    def test_score_texts_in_both_languages(self):
+        for language in ("ru", "kz"):
+            texts = json.loads((I18N / f"{language}.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(texts["rule_groups"]), set(SCORE_GROUPS))
+            self.assertIn("X, Y", texts["rule.bonus.reason"].format(groups="X, Y"))
+            text = texts["rule.propagation.reason"].format(source="ACC1", share_in=0.6, source_score=80, share_percent=60)
+            for part in ("ACC1", "60%", "80"):
+                self.assertIn(part, text)
+
     def test_ring_returns_each_ring_once(self):
         rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000", "3,2026-11-01 12:00:00,C,A,200000"]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
@@ -89,7 +149,8 @@ class UploadTest(unittest.TestCase):
         self.assertEqual([(r["account"], r["rule"], r["points"]) for r in answer["accounts"]],
                          [("A", "ring", 35), ("B", "ring", 35), ("C", "ring", 35)])
         with mock.patch("backend.rules.ring.RING_MAX_STEPS", 1), self.assertLogs("backend.rules.ring", "WARNING"):
-            self.assertGreater(ring()["unchecked"], 0)
+            send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertGreater(ring()["unchecked"], 0)
 
     def test_ring_answer_is_short_even_with_many_rings(self):
         rows = [f"{x}{a}{b},2026-11-01 1{n}:00:00,{a}{x},{b}{x},200000"
@@ -148,6 +209,13 @@ class HttpTest(unittest.TestCase):
         self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")
         with mock.patch("backend.main.MAX_FILE_MB", 0.0001):  # около 105 байт
             self.assert_error(self.ask("upload", "x" * 200), "file_too_large")
+
+    def test_scoring_requests_with_wrong_values(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
+        for path in ("accounts?limit=0", "accounts?min_score=abc", "accounts?min_score=101", "summary?threshold=-1"):
+            with self.subTest(path=path):
+                self.assert_error(self.ask(path), "bad_request")
+        self.assert_error(self.ask("accounts/NOBODY"), "account_not_found")
 
     def test_skipped_file_does_not_run_formulas(self):
         # Excel выполняет ячейку, которая начинается с =, +, - или @. Числа при этом портить нельзя.

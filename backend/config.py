@@ -9,7 +9,8 @@ LOCAL_UTC_OFFSET_HOURS = 5  # время без пояса считаем каз
 TOP_ACCOUNTS = 20  # сколько счетов отдают отладочные адреса правил
 
 # Сколько баллов максимум даёт каждое правило
-WEIGHTS = {"transit": 30, "fan": 20, "ring": 35, "structuring": 25, "spike": 15, "account_age": 10}
+WEIGHTS = {"transit": 30, "fan": 20, "ring": 35, "structuring": 25, "spike": 15, "account_age": 10,
+           "propagation": 15}
 
 # Правило «транзит»
 TRANSIT_WINDOW_HOURS = 24  # деньги считаются транзитными, если ушли за это время
@@ -80,3 +81,19 @@ SPIKE_FULL_RATIO = 20  # с этого роста сила максимальн�
 SPIKE_STRENGTH_AT_MIN = 0.5  # сила на нижнем пороге
 SPIKE_MIN_TURNOVER_KZT = 2_000_000  # меньше оборот недели: это может быть первая зарплата в файле
 SPIKE_MIN_PAST_WEEKS = 2  # прошлых недель с операциями; если меньше, сравнивать не с чем
+
+# Общая оценка
+SCORE_GROUPS = {  # правила одной группы замечают одно и то же, поэтому бонус даём за группы
+    "movement": ("transit", "fan"),
+    "structure": ("ring",),
+    "amounts": ("structuring",),
+    "behavior": ("account_age", "spike"),
+}
+SCORE_GROUP_BONUS = 20  # за каждую группу после первой
+SCORE_MAX = 100
+LEVEL_YELLOW = 40  # с этой оценки жёлтый, ниже зелёный
+LEVEL_RED = 70
+
+# Передача риска тому, кто получил деньги от красного счёта; сколько баллов: WEIGHTS["propagation"]
+PROPAGATION_MIN_SHARE = 0.5  # от источника пришла хотя бы такая доля входящих денег
+PROPAGATION_LOW_MAX = 69  # выше этого не поднимаем счёт, который сам не дотянул до жёлтого
