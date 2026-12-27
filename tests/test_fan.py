@@ -128,6 +128,13 @@ class FanMathTest(unittest.TestCase):
         # Разовый сбор от 150 человек в длинном файле виден, хотя счёт похож на хаб.
         self.assertEqual(self.one(*gather(150), (20 * DAY, "S0", "X", 100))["facts"]["type"], "fan_in")
 
+    def test_wrong_date_does_not_turn_shops_into_fans(self):
+        # Файл за неделю: магазин с 120 покупателями молчит, и одна строка с другим годом этого не меняет
+        shop = [(n % 160, f"S{n}", "X", 5_000) for n in range(120)]
+        other = [(n % 160, f"P{n % 40}", f"Q{n % 40}", 1_000) for n in range(1_500)]
+        self.assertIsNone(self.one(*shop, *other))
+        self.assertIsNone(self.one((-365 * DAY, "OLD", "OLD2", 1), *shop, *other))
+
     def test_dates_without_time(self):
         rows = [(0, f"S{n}", "X", 10_000) for n in range(20)] + [(0, "X", f"R{n}", 50_000) for n in range(4)]
         result = self.one(*rows)

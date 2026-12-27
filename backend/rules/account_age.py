@@ -5,7 +5,7 @@ from backend.config import (
     AGE_FULL_AMOUNT_KZT, AGE_GAP_DAYS, AGE_MIN_AMOUNT_KZT, AGE_NEW_WINDOW_DAYS, AGE_PROOF_SHARE, AGE_SMALL_COUNT,
     AGE_SMALL_KZT, AGE_STRENGTH_AT_MIN, AGE_WAKE_WINDOW_DAYS,
 )
-from backend.rules.base import day_text, evidence, make_result, millions, operations, split_by
+from backend.rules.base import data_period, day_text, evidence, make_result, millions, operations, split_by
 
 GAP = pd.Timedelta(days=AGE_GAP_DAYS)
 
@@ -45,11 +45,12 @@ def find_account_age(table):
     if table.empty:
         return []
     ops = operations(table)
+    data_start, _ = data_period(table)
     turnover = ops.groupby("account")["amount_kzt"].sum()  # сначала отсеиваем мелкие счета: их большинство
     results = []
     for account, own in split_by(ops, "account", turnover[turnover >= AGE_MIN_AMOUNT_KZT].index).items():
         found = []  # (сумма, тип, пауза, пропущено мелких, операции после начала, переводы из суммы)
-        for kind, n, gap, skipped in find_starts(own, ops["timestamp"].iloc[0]):
+        for kind, n, gap, skipped in find_starts(own, data_start):
             after = own.iloc[n:]
             days = AGE_NEW_WINDOW_DAYS if kind == "new" else AGE_WAKE_WINDOW_DAYS
             window = after[after["timestamp"] < after["timestamp"].iloc[0] + pd.Timedelta(days=days)]

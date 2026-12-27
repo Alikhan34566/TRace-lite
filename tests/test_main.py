@@ -115,8 +115,43 @@ class UploadTest(unittest.TestCase):
 
     def test_summary_counts_levels(self):
         self.send_ring()
-        self.assertEqual(summary(), {"green": 5, "yellow": 0, "red": 0, "threshold": 70, "above": 0})
+        self.assertEqual(summary(), {"green": 5, "yellow": 0, "red": 0, "threshold": 70, "above": 0, "unchecked": 0})
         self.assertEqual(summary(threshold=35)["above"], 3)
+
+    def test_summary_warns_about_unchecked_rings(self):
+        with mock.patch("backend.rules.ring.RING_MAX_STEPS", 1), self.assertLogs("backend.rules.ring", "WARNING"):
+            self.send_ring()
+        self.assertGreater(summary()["unchecked"], 0)
+
+    def test_old_file_is_whole_until_the_new_one_is_ready(self):
+        self.send_ring()
+        old = (app.state.table, app.state.cards, app.state.skipped_rows)
+
+        def check(*args):
+            self.assertTrue(all(now is before for now, before in zip((app.state.table, app.state.cards, app.state.skipped_rows), old)))
+            return run_rules(*args)
+        with mock.patch("backend.main.run_rules", side_effect=check) as spy:
+            self.send_ring()
+        self.assertEqual(spy.call_count, 1)
+        self.assertIsNot(app.state.skipped_rows, old[2])
+
+    def test_uploads_do_not_mix(self):
+        # Второй файл ждёт, пока посчитается первый: иначе таблица могла бы остаться от одного, а пропуски от другого
+        running, most = [], []
+
+        def slow(*args):
+            running.append(1)
+            most.append(len(running))
+            time.sleep(0.05)
+            running.pop()
+            return run_rules(*args)
+        with mock.patch("backend.main.run_rules", side_effect=slow):
+            threads = [threading.Thread(target=self.send_ring) for _ in range(3)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(most, [1, 1, 1])
 
     def test_rules_run_once_per_upload(self):
         with mock.patch("backend.main.run_rules", wraps=run_rules) as spy:
@@ -209,6 +244,14 @@ class HttpTest(unittest.TestCase):
         self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")
         with mock.patch("backend.main.MAX_FILE_MB", 0.0001):  # около 105 байт
             self.assert_error(self.ask("upload", "x" * 200), "file_too_large")
+
+    def test_every_error_has_a_code(self):
+        for path, status, code in (("nothing", 404, "not_found"), ("upload", 405, "bad_request")):
+            answer = self.ask(path)
+            self.assertEqual((answer[0], json.loads(answer[1])["code"]), (status, code))
+        with mock.patch("backend.main.load_csv", side_effect=RuntimeError("секрет")), self.assertLogs("uvicorn.error", "ERROR"):
+            status, body = self.ask("upload", "x")
+        self.assertEqual((status, json.loads(body)), (500, {"code": "internal_error"}))  # подробности только в логе
 
     def test_scoring_requests_with_wrong_values(self):
         self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")

@@ -3,7 +3,7 @@ from collections import deque
 
 import pandas as pd
 
-from backend.config import WEIGHTS
+from backend.config import DATA_STRAY_SHARE, WEIGHTS
 
 
 def make_result(account, rule, strength, facts, tx_ids, kind="reason"):
@@ -26,6 +26,13 @@ def make_result(account, rule, strength, facts, tx_ids, kind="reason"):
 
 def by_time(table):
     return table.sort_values("timestamp", kind="stable")
+
+
+def data_period(table):
+    """Начало и конец данных. Одиночные строки с опечаткой в годе не учитываем: они сдвинули бы оценки всех счетов."""
+    times = table["timestamp"].sort_values()
+    stray = int(len(times) * DATA_STRAY_SHARE)
+    return times.iloc[stray], times.iloc[-1 - stray]
 
 
 def operations(table):

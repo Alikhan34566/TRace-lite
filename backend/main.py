@@ -4,11 +4,13 @@ import io
 import json
 import re
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Query, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from backend.config import LEVEL_RED, MAX_FILE_MB, SCORE_MAX, TOP_ACCOUNTS
 from backend.graph import build_graph
@@ -19,6 +21,7 @@ I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
 Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
 
 app = FastAPI(title="TRACE Lite")
+upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
 # shortcut: одна таблица на весь сервер, разделить по сессиям, если аналитиков станет несколько
 app.state.table = None
 app.state.graph = None  # строится один раз при загрузке, правила его не перестраивают
@@ -37,21 +40,36 @@ def show_bad_request(request, error):
     return JSONResponse({"code": "bad_request"}, status_code=400)
 
 
+@app.exception_handler(HTTPException)
+def show_http_error(request, error):
+    """Неверный адрес или метод: тоже с code, чтобы экран мог показать текст."""
+    code = "not_found" if error.status_code == 404 else "bad_request"
+    return JSONResponse({"code": code}, status_code=error.status_code, headers=error.headers)
+
+
+@app.exception_handler(Exception)
+def show_internal_error(request, error):
+    """Ошибка в самой программе. Подробности сервер пишет в лог, наружу их не отдаём."""
+    return JSONResponse({"code": "internal_error"}, status_code=500)
+
+
 @app.post("/api/upload")
 def upload(file: UploadFile):
-    app.state.skipped_rows = None
     if file.size > MAX_FILE_MB * 1024 * 1024:
+        app.state.skipped_rows = None
         raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
-    try:
-        table, report, app.state.skipped_rows = load_csv(file.file.read())
-    except LoadError as error:
-        app.state.skipped_rows = error.skipped_rows
-        raise
-    graph = build_graph(table)
-    results = run_rules(table, graph)
-    cards = score_accounts(table, graph, results)
-    # Сначала всё считаем, потом пишем разом: таблица не остаётся без своего графа и оценок
-    app.state.table, app.state.graph, app.state.results, app.state.cards = table, graph, results, cards
+    with upload_lock:
+        try:
+            table, report, skipped_rows = load_csv(file.file.read())
+        except LoadError as error:
+            app.state.skipped_rows = error.skipped_rows
+            raise
+        graph = build_graph(table)
+        results = run_rules(table, graph)
+        cards = score_accounts(table, graph, results)
+        # Сначала всё считаем, потом пишем разом: до этого на все запросы отвечает прошлый файл целиком
+        app.state.table, app.state.graph, app.state.results, app.state.cards = table, graph, results, cards
+        app.state.skipped_rows = skipped_rows
     return report
 
 
@@ -110,11 +128,15 @@ def account(account_id: str):
 
 @app.get("/api/summary")
 def summary(threshold: Score = LEVEL_RED):
-    """Сколько счетов каждого уровня и сколько не ниже порога: для ползунка на экране."""
+    """Сколько счетов каждого уровня и сколько не ниже порога: для ползунка на экране.
+
+    unchecked > 0: показать предупреждение rule_warnings, колец может быть больше.
+    """
     loaded_table()
     cards = app.state.cards.values()
     return {**{name: sum(card["level"] == name for card in cards) for name in ("green", "yellow", "red")},
-            "threshold": threshold, "above": sum(card["score"] >= threshold for card in cards)}
+            "threshold": threshold, "above": sum(card["score"] >= threshold for card in cards),
+            "unchecked": app.state.results["unchecked"]}
 
 
 @app.get("/api/rules/transit")

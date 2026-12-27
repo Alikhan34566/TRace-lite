@@ -73,6 +73,10 @@ class SumTest(unittest.TestCase):
         })
         json.dumps(card)
 
+    def test_highest_scores_go_first(self):
+        found = cards({"A": {"transit": 10}, "B": {"transit": 30}, "C": {"transit": 30}})
+        self.assertEqual(list(found), ["B", "C", "A", "OTHER"])
+
     def test_account_without_reasons_has_a_card(self):
         card = cards({"X": {"ring": 35}})["OTHER"]
         self.assertEqual((card["score"], card["level"], card["reasons"]), (0, "green", []))
@@ -118,6 +122,12 @@ class PropagationTest(unittest.TestCase):
             self.assertEqual(self.passed(1, own={"transit": 20})["X"]["score"], 69)
             self.assertEqual(self.passed(1, own={"transit": 40})["X"]["score"], 100)
 
+    def test_larger_share_wins(self):
+        with mock.patch("backend.scoring.PROPAGATION_MIN_SHARE", 0.3):
+            for order in ((("S", 600), ("R", 400)), (("R", 400), ("S", 600))):
+                found = cards({"S": {"transit": 80}, "R": {"transit": 90}}, *[(n, src, "X", kzt) for n, (src, kzt) in enumerate(order)])
+                self.assertEqual([r["facts"]["source"] for r in found["X"]["reasons"]], ["S"])
+
     def test_two_sources_give_one_reason(self):
         points = {"S": {"transit": 80}, "R": {"transit": 90}}
         reasons = cards(points, (0, "S", "X", 500), (1, "R", "X", 500))["X"]["reasons"]
@@ -162,6 +172,17 @@ class ScoringDemoTest(unittest.TestCase):
         self.assertEqual(len(firms), 11)
         self.assertEqual([account for account in firms if found[account]["level"] == "red"], [])
         self.assertEqual(found[self.main["drop"][0]]["level"], "red")
+
+    def test_one_wrong_year_does_not_change_scores(self):
+        # Опечатка в годе у двух строк: раньше вся остальная таблица становилась «новой», а недели сдвигались
+        def scores(table):
+            graph = build_graph(table)
+            return {account: card["score"] for account, card in score_accounts(table, graph, run_rules(table, graph)).items()}
+        extra = pd.DataFrame([{**self.table.iloc[0], "tx_id": f"E{year}", "from_account": "Q1", "to_account": "Q2",
+                               "timestamp": pd.Timestamp(f"{year}-11-01 12:00")} for year in (2016, 2036)])
+        found = scores(pd.concat([self.table, extra], ignore_index=True))
+        self.assertEqual({a: s for a, s in found.items() if a not in ("Q1", "Q2")},
+                         {account: card["score"] for account, card in self.cards.items()})
 
     def test_every_account_has_a_card(self):
         self.assertEqual(set(self.cards), {*self.table["from_account"], *self.table["to_account"]})

@@ -8,7 +8,7 @@ from backend.config import (
     FAN_STEADY_SHARE, FAN_STRENGTH_AT_MIN, FAN_WINDOW_DAYS,
 )
 from backend.graph_utils import find_hubs, widest_window
-from backend.rules.base import by_time, dates_only, evidence, make_result, match_money, split_by
+from backend.rules.base import by_time, data_period, dates_only, evidence, make_result, match_money, split_by
 
 WINDOW = pd.Timedelta(days=FAN_WINDOW_DAYS)
 SCATTER_DELAY = pd.Timedelta(hours=FAN_SCATTER_MAX_DELAY_HOURS)
@@ -78,7 +78,8 @@ def find_fan(table):
     if table.empty:
         return []
     # За две недели и меньше постоянство не проверить, поэтому там хабы считаем магазинами.
-    short_file = table["timestamp"].iloc[-1] - table["timestamp"].iloc[0] < 2 * WINDOW
+    data_start, data_end = data_period(table)
+    short_file = data_end - data_start < 2 * WINDOW
     honest_hubs = set(find_hubs(table)) if short_file else set()
     accounts = set()
     for mine, other in (("to_account", "from_account"), ("from_account", "to_account")):

@@ -5,7 +5,7 @@ from backend.config import (
     SPIKE_FULL_RATIO, SPIKE_MIN_PAST_WEEKS, SPIKE_MIN_RATIO, SPIKE_MIN_TURNOVER_KZT, SPIKE_STRENGTH_AT_MIN,
     SPIKE_WEEK_DAYS,
 )
-from backend.rules.base import day_text, decimal_text, make_result, millions, operations, split_by
+from backend.rules.base import data_period, day_text, decimal_text, make_result, millions, operations, split_by
 
 
 def find_spike(table):
@@ -13,7 +13,7 @@ def find_spike(table):
     if table.empty:
         return []
     ops = operations(table)
-    start = ops["timestamp"].iloc[0].normalize()
+    start = data_period(table)[0].normalize()
     ops["week"] = (ops["timestamp"] - start).dt.days // SPIKE_WEEK_DAYS
     # Пустых недель здесь нет, поэтому пауза не занижает обычный оборот.
     weeks = ops.groupby(["account", "week"], as_index=False)["amount_kzt"].sum()
