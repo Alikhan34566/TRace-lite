@@ -3,6 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
+import pandas as pd
+
 from backend.loader import REASONS, LoadError, load_csv
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -75,6 +77,17 @@ class LoadCsvTest(unittest.TestCase):
     def test_currency_column_is_optional(self):
         table, _ = load_csv(csv_bytes("1,2026-11-01,A,B,10", header="tx_id,timestamp,from_account,to_account,amount"))
         self.assertEqual(table.amount_kzt.tolist(), [10])
+
+    def test_offset_does_not_shift_other_dates(self):
+        cases = {
+            "2026-12-01 10:00:00": "2026-12-01 10:00", "2026-12-01T10:00:00+05:00": "2026-12-01 05:00",
+            "2026-12-01 10:00": "2026-12-01 10:00", "2026-12-01T10:00:00Z": "2026-12-01 10:00",
+            "2026-12-01T10:00:00-0300": "2026-12-01 13:00", "2026-12-01": "2026-12-01 00:00",
+            "2026-12-01T10:00:00+03": "2026-12-01 07:00", "2026-12-01 10:00:00.5": "2026-12-01 10:00:00.5",
+        }
+        for order in (list(cases), list(cases)[::-1]):
+            table, _ = load_csv(csv_bytes(*[f"T,{when},A,B,100,KZT" for when in order]))
+            self.assertEqual(table.timestamp.tolist(), [pd.Timestamp(cases[when]) for when in order])
 
     def test_missing_columns_are_listed(self):
         self.assert_rejected(b"tx_id,timestamp,to_account\n1,2,3", "missing_columns",

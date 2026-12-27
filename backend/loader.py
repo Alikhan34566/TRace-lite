@@ -60,7 +60,12 @@ def load_csv(data):
     # utc=True: даты со смещением и без него становятся сравнимыми
     # Без маски pandas примет "now" и "2026" и подставит выдуманное время.
     full_date = table["timestamp"].where(table["timestamp"].str.match(r"\d{4}-\d{2}-\d{2}"))
-    when = pd.to_datetime(full_date, format="ISO8601", errors="coerce", utc=True).dt.tz_localize(None)
+    # Даты со смещением и без него разбираем отдельно: в общей колонке pandas переносит смещение на соседние строки.
+    has_offset = table["timestamp"].str.contains(r"[T ].*(?:Z|[+-][\d:]+)$")
+    with_offset, without_offset = (
+        pd.to_datetime(full_date.where(mask), format="ISO8601", errors="coerce", utc=True)
+        for mask in (has_offset, ~has_offset))
+    when = with_offset.fillna(without_offset).dt.tz_localize(None)
 
     # Берётся первая подходящая причина, поэтому сумма причин равна числу пропущенных строк.
     reason = np.select([
