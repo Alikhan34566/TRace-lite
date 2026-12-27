@@ -66,7 +66,7 @@ class UploadTest(unittest.TestCase):
         rows += [f"n{x},2026-11-27,A{x},NEW{x},2000000" for x in range(25)]
         rows += [f"d{x}-{day},2026-11-{day},B{x},OLD{x},{kzt}" for x in range(25) for day, kzt in (("01", 10), ("16", 3_000_000))]
         rows += [f"s{x}-{day},2026-11-{day},C{x},UP{x},{kzt}"
-                 for x in range(25) for day, kzt in (("01", 100_000), ("08", 100_000), ("15", 900_000))]
+                 for x in range(25) for day, kzt in (("01", 1_000_000), ("08", 1_000_000), ("15", 9_000_000))]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in account_age()], ["account_age"] * 20)
         self.assertEqual([r["rule"] for r in spike()], ["spike"] * 20)
