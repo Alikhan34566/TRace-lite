@@ -15,6 +15,7 @@ from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.rules.fan import find_fan
 from backend.rules.ring import find_rings, ring_accounts
+from backend.rules.structuring import find_structuring
 from backend.rules.transit import find_transit
 
 I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
@@ -97,6 +98,12 @@ def ring():
     rings, unchecked = find_rings(loaded_table(), app.state.graph)
     return {"accounts": ring_accounts(rings)[:TOP_ACCOUNTS], "rings": rings[:TOP_ACCOUNTS],
             "rings_total": len(rings), "unchecked": unchecked}
+
+
+@app.get("/api/rules/structuring")
+def structuring():
+    """Для отладки: счета с самым сильным дроблением."""
+    return find_structuring(loaded_table())[:TOP_ACCOUNTS]
 
 
 @app.get("/api/graph/stats")

@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # чтобы `python generator/generate.py` видел backend/
-from backend.config import RATES, STRUCTURING_LIMIT
+from backend.config import RATES, STRUCT_THRESHOLD_KZT
 
 SEED = 42
 START = datetime(2026, 11, 1)
@@ -102,7 +102,7 @@ def ring(members):
 
 def structuring(src, dst):
     for i in range(9):
-        kzt = rng.randrange(int(STRUCTURING_LIMIT * 0.82), int(STRUCTURING_LIMIT * 0.98), 1000)
+        kzt = rng.randrange(int(STRUCT_THRESHOLD_KZT * 0.82), int(STRUCT_THRESHOLD_KZT * 0.98), 1000)
         add(at(14 + i % 3, 9, 20), src, dst, kzt, scheme="structuring", suspicious=1, main=src,
             roles=("source", "receiver"))
 

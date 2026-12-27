@@ -12,7 +12,7 @@ import uvicorn
 from fastapi import UploadFile
 
 from backend.loader import LoadError
-from backend.main import app, fan, graph_stats, ring, transit, upload
+from backend.main import app, fan, graph_stats, ring, structuring, transit, upload
 
 
 def send(text):
@@ -39,7 +39,7 @@ class UploadTest(unittest.TestCase):
 
     def test_rules_need_a_file_first(self):
         app.state.table = None
-        for endpoint in (transit, fan, ring, graph_stats):
+        for endpoint in (transit, fan, ring, structuring, graph_stats):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
             self.assertEqual(caught.exception.code, "no_file")
@@ -54,6 +54,11 @@ class UploadTest(unittest.TestCase):
         rows = [f"{x}-{s},2026-11-01 10:00:00,S{s},X{x},100" for x in range(25) for s in range(20)]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in fan()], ["fan"] * 20)
+
+    def test_structuring_returns_top_accounts(self):
+        rows = [f"{x}-{n},2026-11-01 1{n}:00:00,X{x},R{x},900000" for x in range(25) for n in range(3)]
+        send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        self.assertEqual([r["rule"] for r in structuring()], ["structuring"] * 20)
 
     def test_ring_returns_each_ring_once(self):
         rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000", "3,2026-11-01 12:00:00,C,A,200000"]
