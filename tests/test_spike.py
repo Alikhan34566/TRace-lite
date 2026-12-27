@@ -36,7 +36,7 @@ class SpikeTest(unittest.TestCase):
         self.assertEqual(result, {
             "account": "X", "rule": "spike", "points": 11.2, "max_points": 15, "strength": 0.75,
             "reason_key": "rule.spike.reason",
-            "facts": {"week": "2026-11-15", "turnover_kzt": 18_750_000, "baseline_kzt": 1_500_000, "ratio": 12.5,
+            "facts": {"week": "2026-11-15", "week_text": "15.11.2026", "turnover_kzt": 18_750_000, "baseline_kzt": 1_500_000, "ratio": 12.5,
                       "ratio_text": "12,5", "turnover_million": "18,8", "baseline_text": "1 500 000"},
             "tx_ids": ["T4", "T5"],
         })
@@ -47,6 +47,10 @@ class SpikeTest(unittest.TestCase):
         self.assertIsNone(self.weeks(2_000_000, 2_000_000, 9_999_999))
         self.assertEqual(self.weeks(2_000_000, 2_000_000, 10_000_000)["strength"], 0.5)
 
+    def test_exactly_5_times_survives_rounding(self):
+        # Без округления отношение вышло бы 4.999999999999999
+        self.assertEqual(self.weeks(2_859_593.11, 1_893_720.68, 2_875_481.07, 12_714_658.10)["strength"], 0.5)
+
     def test_small_money_does_not_count(self):
         self.assertIsNone(self.weeks(10_000, 10_000, 100_000))
         self.assertIsNone(self.weeks(10_000, 10_000, 1_999_999))
@@ -54,6 +58,13 @@ class SpikeTest(unittest.TestCase):
 
     def test_first_salary_in_the_file_is_not_a_spike(self):
         self.assertIsNone(self.weeks(40_000, 40_000, 700_000))  # раз в месяц: в первых неделях её просто не видно
+
+    def test_text_has_no_extra_zero(self):
+        self.assertEqual(self.weeks(1_000_000, 1_000_000, 5_000_000)["facts"]["ratio_text"], "5")
+
+    def test_strongest_accounts_go_first(self):
+        rows = [(n * WEEK + 10, f"{x}{n}", x, 1_000_000 if n < 2 else last) for x, last in (("A", 6_000_000), ("B", 9_000_000)) for n in range(3)]
+        self.assertEqual([r["account"] for r in find_spike(transfers(FILE, *rows))], ["B", "A"])
 
     def test_needs_2_active_past_weeks(self):
         self.assertIsNone(self.weeks(100_000, 2_000_000))

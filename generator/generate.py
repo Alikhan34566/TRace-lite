@@ -189,7 +189,7 @@ def main():
     rows.sort(key=lambda r: r["timestamp"])
     for row in bad:
         rows.insert(rng.randrange(len(rows)), row)
-    # Новые схемы добавляем после старых и в конец файла: старые строки и их tx_id не меняются.
+    # Новые схемы создаём после старых: старые строки и их tx_id не меняются.
     old = len(rows)
     newcomer = rng.choice([acc for n in range(1, 100_000) if (acc := f"ACC{n:05d}") not in used])
     ordinary = rng.sample(people[1::2], 14)  # в старых схемах участвуют только people[::2]
@@ -198,6 +198,11 @@ def main():
     rows[old:] = sorted(rows[old:], key=lambda r: r["timestamp"])
     for n, row in enumerate(rows, 1):
         row["tx_id"] = f"TX{n:06d}"
+    # В файл ставим по времени, иначе спрятанное лежало бы в самом конце. Битые строки стоят где попало, их пропускаем.
+    added, rows[old:] = rows[old:], []
+    for row in added:
+        rows.insert(1 + max(n for n, r in enumerate(rows) if not r["scheme"].startswith("broken_")
+                            and r["timestamp"] <= row["timestamp"]), row)
 
     answers = [r for r in rows if r["scheme"]]
     counts = Counter(r["scheme"] for r in answers)

@@ -36,9 +36,17 @@ def operations(table):
     return by_time(pd.concat(sides, ignore_index=True))
 
 
+def decimal_text(number):
+    """8.0 -> «8», 2.7 -> «2,7»: запятая нужна и в русском, и в казахском тексте."""
+    return f"{number:.1f}".removesuffix(".0").replace(".", ",")
+
+
 def millions(kzt):
-    """8020000 -> «8», 2700000 -> «2,7»: запятая нужна и в русском, и в казахском тексте."""
-    return f"{kzt / 1_000_000:.1f}".removesuffix(".0").replace(".", ",")
+    return decimal_text(kzt / 1_000_000)
+
+
+def day_text(when):
+    return f"{when:%d.%m.%Y}"
 
 
 def split_by(table, column, accounts):

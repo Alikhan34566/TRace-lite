@@ -5,7 +5,7 @@ from backend.config import (
     SPIKE_FULL_RATIO, SPIKE_MIN_PAST_WEEKS, SPIKE_MIN_RATIO, SPIKE_MIN_TURNOVER_KZT, SPIKE_STRENGTH_AT_MIN,
     SPIKE_WEEK_DAYS,
 )
-from backend.rules.base import make_result, millions, operations, split_by
+from backend.rules.base import day_text, decimal_text, make_result, millions, operations, split_by
 
 
 def find_spike(table):
@@ -29,13 +29,15 @@ def find_spike(table):
     results = []
     for row in weeks.itertuples():
         own = operations_of[row.account]
+        week_start = start + pd.Timedelta(days=row.week * SPIKE_WEEK_DAYS)
         progress = min((row.ratio - SPIKE_MIN_RATIO) / (SPIKE_FULL_RATIO - SPIKE_MIN_RATIO), 1)
         results.append(make_result(row.account, "spike", SPIKE_STRENGTH_AT_MIN + progress * (1 - SPIKE_STRENGTH_AT_MIN), {
-            "week": str((start + pd.Timedelta(days=row.week * SPIKE_WEEK_DAYS)).date()),
+            "week": str(week_start.date()),
+            "week_text": day_text(week_start),
             "turnover_kzt": round(row.amount_kzt),
             "baseline_kzt": round(row.baseline),
             "ratio": round(row.ratio, 1),
-            "ratio_text": f"{row.ratio:.1f}".replace(".", ","),
+            "ratio_text": decimal_text(row.ratio),
             "turnover_million": millions(row.amount_kzt),
             "baseline_text": f"{row.baseline:,.0f}".replace(",", " "),
         }, list(own["tx_id"][own["week"] == row.week])))

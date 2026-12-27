@@ -65,19 +65,20 @@ class UploadTest(unittest.TestCase):
         rows = ["p,2026-11-01,P,Q,1", "q,2026-11-30,P,Q,1"]
         rows += [f"n{x},2026-11-27,A{x},NEW{x},2000000" for x in range(25)]
         rows += [f"d{x}-{day},2026-11-{day},B{x},OLD{x},{kzt}" for x in range(25) for day, kzt in (("01", 10), ("16", 3_000_000))]
+        rows += ["w1,2026-11-01,E,W,50000", "w2,2026-11-08,E,W,100", "w3,2026-11-18,E,W,3000000"]
         rows += [f"s{x}-{day},2026-11-{day},C{x},UP{x},{kzt}"
                  for x in range(25) for day, kzt in (("01", 1_000_000), ("08", 1_000_000), ("15", 9_000_000))]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in account_age()], ["account_age"] * 20)
         self.assertEqual([r["rule"] for r in spike()], ["spike"] * 20)
         examples = {r["reason_key"]: r["facts"] for r in find_account_age(app.state.table) + spike()}
-        self.assertEqual(set(examples), {"rule.account_age.new", "rule.account_age.dormant", "rule.spike.reason"})
+        self.assertEqual(set(examples), {"rule.account_age.new", "rule.account_age.dormant", "rule.account_age.dormant_small", "rule.spike.reason"})
         for language in ("ru", "kz"):
             texts = json.loads((I18N / f"{language}.json").read_text(encoding="utf-8"))
             for key, facts in examples.items():
                 with self.subTest(language=language, key=key):
                     text = texts[key].format(**facts)
-                    self.assertIn("9,0" if key == "rule.spike.reason" else facts["amount_million"], text)
+                    self.assertIn("×9" if key == "rule.spike.reason" else facts["amount_million"], text)
 
     def test_ring_returns_each_ring_once(self):
         rows = ["1,2026-11-01 10:00:00,A,B,200000", "2,2026-11-01 11:00:00,B,C,200000", "3,2026-11-01 12:00:00,C,A,200000"]

@@ -37,7 +37,8 @@
   "rule.ring.no_time": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), бірінші шотқа қайта оралды, {retained_percent}% қайтты, нақты уақыты белгісіз",
   "rule.structuring.out": "Бөлшектеу: шектен сәл төмен сомалар жіберді (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸",
   "rule.structuring.in": "Бөлшектеу: әртүрлі адамдардан шектен сәл төмен сомалар алды (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸",
-  "rule.account_age.new": "Жаңа шот: деректердегі алғашқы операция {first_seen}, алғашқы күндері {amount_million} млн ₸ алды",
+  "rule.account_age.new": "Жаңа шот: деректердегі алғашқы операция {first_seen_text}, алғашқы күндері {amount_million} млн ₸ алды",
   "rule.account_age.dormant": "Ұйқыдағы шот: операциясыз үзіліс (күн саны: {gap_days}), одан кейін бір аптадағы айналым {amount_million} млн ₸",
-  "rule.spike.reason": "Айналымның өсуі: {week} басталған аптада әдеттегіден {ratio_text} есе көп, {baseline_text} ₸ орнына {turnover_million} млн ₸"
+  "rule.account_age.dormant_small": "Ұйқыдағы шот: үзіліс (күн саны: {gap_days}), оның ішінде тек ұсақ операциялар (саны: {small_ops}), одан кейін бір аптадағы айналым {amount_million} млн ₸",
+  "rule.spike.reason": "Айналымның өсуі: {week_text} басталған аптада әдеттегіден көп (×{ratio_text}), {baseline_text} ₸ орнына {turnover_million} млн ₸"
 }
