@@ -24,6 +24,9 @@
   "upload_warnings": {
     "without_time": "В {without_time} строках нет времени, только дата. Скорость ухода денег по ним не видна."
   },
+  "rule_warnings": {
+    "unchecked": "Колец может быть больше, чем показано: в файле слишком много переводов, похожих на цепочки. Не проверено до конца: {unchecked}. Загрузите файл за меньший период."
+  },
   "rule.transit.reason": "Транзит: {share_out_percent}% входящих ушло за {hours} ч",
   "rule.transit.no_time": "Транзит: {share_out_percent}% входящих ушло в тот же или на следующий день",
   "rule.fan.fan_in": "Веер внутрь: {senders} разных отправителей за {window_days} дней",

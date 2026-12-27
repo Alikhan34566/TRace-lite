@@ -84,8 +84,9 @@ def fan():
 
 @app.get("/api/rules/ring")
 def ring():
-    """Для отладки: все кольца, без обрезки списка."""
-    return find_rings(loaded_table(), app.state.graph)
+    """Для отладки: все кольца, без обрезки списка. unchecked > 0: показать предупреждение rule_warnings."""
+    rings, unchecked = find_rings(loaded_table(), app.state.graph)
+    return {"rings": rings, "unchecked": unchecked}
 
 
 @app.get("/api/graph/stats")

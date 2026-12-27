@@ -162,6 +162,7 @@ class TextsTest(unittest.TestCase):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)
             self.assertEqual(set(texts["skip_reasons"]), set(REASONS))
+            self.assertIn("{unchecked}", texts["rule_warnings"]["unchecked"])
             self.assertIn("{without_time}", texts["upload_warnings"]["without_time"])
             for key, facts in (("transit.reason", ["share_out_percent", "hours"]), ("transit.no_time", ["share_out_percent"]),
                                ("fan.fan_in", ["senders", "window_days"]), ("fan.fan_out", ["receivers", "window_days"]),

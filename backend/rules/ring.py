@@ -16,32 +16,43 @@ DAY = pd.Timedelta(days=1).value
 Move = namedtuple("Move", "when kzt src dst tx_id")
 
 
-def walk(moves):
+def fair_share(budget, count):
+    """Сколько шагов поиска достаётся каждому из count начальных переводов. Не меньше, чем на одно простое кольцо."""
+    return max(RING_MAX_LENGTH, budget // count)
+
+
+def walk(moves, unchecked):
     """Цепочки переводов, которые вернулись к первому счёту.
 
     От каждого перевода идём только к более поздним переводам получателя, поэтому порядок верный сразу.
+    Шаги делятся поровну между начальными переводами: иначе несколько активных фирм заняли бы весь поиск.
+    Кому не хватило, продолжает с того же места на оставшихся шагах. Кто не успел, попадает в список unchecked.
     """
     window = pd.Timedelta(days=RING_WINDOW_DAYS).value
     outgoing = defaultdict(list)
     for move in moves:
         outgoing[move.src].append(move)
     times = {account: [move.when for move in sent] for account, sent in outgoing.items()}
-    steps = 0
-    # Крупные суммы первыми: если упрёмся в предел, без проверки останутся мелкие.
-    for first in sorted(moves, key=lambda move: -move.kzt):
-        chains = [[first]]
-        while chains:
-            chain = chains.pop()
-            last = chain[-1]
-            sent = outgoing.get(last.dst, [])
-            for n in range(bisect_left(times.get(last.dst, []), last.when), len(sent)):
+
+    def next_after(move):
+        return bisect_left(times.get(move.dst, []), move.when)
+
+    budget = RING_MAX_STEPS
+    # Крупные суммы первыми: им достанутся и оставшиеся шаги. Место поиска: (цепочка, номер следующего перевода).
+    queue = [[([first], next_after(first))] for first in sorted(moves, key=lambda move: -move.kzt)]
+    while queue and budget:
+        share, unfinished = fair_share(budget, len(queue)), []
+        for places in queue:
+            steps = min(share, budget)
+            budget -= steps
+            while places and steps:
+                chain, n = places.pop()
+                first, sent = chain[0], outgoing.get(chain[-1].dst, [])
+                if n == len(sent) or sent[n].when - first.when > window:
+                    continue
                 move = sent[n]
-                if move.when - first.when > window:
-                    break
-                steps += 1
-                if steps > RING_MAX_STEPS:
-                    log.warning("Поиск колец остановлен после %s шагов: часть мелких переводов не проверена", RING_MAX_STEPS)
-                    return
+                places.append((chain, n + 1))
+                steps -= 1
                 if not RING_MIN_RETAINED_SHARE <= move.kzt / first.kzt <= 1 / RING_MIN_RETAINED_SHARE:
                     continue
                 longer = [*chain, move]
@@ -49,19 +60,27 @@ def walk(moves):
                     if len(longer) >= RING_MIN_LENGTH:
                         yield longer
                 elif len(longer) < RING_MAX_LENGTH and all(move.dst != passed.src for passed in chain):
-                    chains.append(longer)
+                    places.append((longer, next_after(move)))
+            budget += steps  # неистраченное вернём остальным
+            if places:
+                unfinished.append(places)
+        queue = unfinished
+    unchecked.extend(places[0][0][0] for places in queue)
 
 
 def find_rings(table, graph):
-    """Разные кольца, самые сильные первыми. Граф нужен только для метки хабов."""
+    """Разные кольца, самые сильные первыми, и сколько начальных переводов не успели проверить до конца.
+
+    Граф нужен только для метки хабов.
+    """
     hubs = [account for account, is_hub in graph.nodes(data="is_hub") if is_hub]
     table = by_time(table[~table["from_account"].isin(hubs) & ~table["to_account"].isin(hubs)])
     moves = [Move(*row) for row in zip(
         table["timestamp"].astype("datetime64[ns]").astype("int64").tolist(), table["amount_kzt"].tolist(),
         table["from_account"], table["to_account"], table["tx_id"])]
 
-    best = {}
-    for chain in walk(moves):
+    best, unchecked = {}, []
+    for chain in walk(moves, unchecked):
         span = pd.Timedelta(chain[-1].when - chain[0].when)
         no_time = all(move.when % DAY == 0 for move in chain)  # все переводы ровно в полночь
         share = min(chain[-1].kzt / chain[0].kzt, 1)
@@ -88,13 +107,16 @@ def find_rings(table, graph):
         order = (ring["strength"], share, -span)
         if key not in best or order > best[key][0]:
             best[key] = (order, ring)
-    return [ring for _, ring in sorted(best.values(), key=lambda pair: pair[0], reverse=True)]
+    if unchecked:
+        log.warning("Поиск колец остановлен после %s шагов: не проверено до конца переводов: %s", RING_MAX_STEPS, len(unchecked))
+    return [ring for _, ring in sorted(best.values(), key=lambda pair: pair[0], reverse=True)], len(unchecked)
 
 
 def find_ring(table, graph):
     """Результат для каждого счёта, который прошли деньги. Счёт из нескольких колец получает самое сильное."""
     results = {}
-    for ring in find_rings(table, graph):
+    rings, _ = find_rings(table, graph)
+    for ring in rings:
         for account in ring["facts"]["cycle"]:
             if account not in results:
                 results[account] = make_result(account, "ring", ring["strength"], ring["facts"], ring["tx_ids"], ring["kind"])

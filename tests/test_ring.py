@@ -17,7 +17,7 @@ DAY = 24
 
 def rings(*rows):
     table = transfers(*rows)
-    return find_rings(table, build_graph(table))
+    return find_rings(table, build_graph(table))[0]
 
 
 def circle(accounts, step=1, start=0, kzt=100_000, back=None):
@@ -81,7 +81,7 @@ class RingTest(unittest.TestCase):
 
     def test_account_in_two_rings_gets_one_strongest_result(self):
         table = transfers(*circle("ABC", back=60_000), *circle("ADE", start=20 * DAY))
-        self.assertEqual(len(find_rings(table, build_graph(table))), 2)
+        self.assertEqual(len(find_rings(table, build_graph(table))[0]), 2)
         found = find_ring(table, build_graph(table))
         self.assertEqual(sorted(r["account"] for r in found), ["A", "B", "C", "D", "E"])
         self.assertEqual({r["account"]: r["strength"] for r in found}["A"], 1.0)
@@ -99,7 +99,41 @@ class RingTest(unittest.TestCase):
         noise = [(n / 100, a, b, 10) for n in range(20) for a in "PQRS" for b in "PQRS" if a != b]
         with mock.patch("backend.rules.ring.RING_MAX_STEPS", 50), self.assertLogs("backend.rules.ring", "WARNING"):
             found = rings(*noise, *circle("ABC"))
-        self.assertEqual(found[0]["facts"]["cycle"], ["A", "B", "C"])
+        self.assertIn(["A", "B", "C"], [ring["facts"]["cycle"] for ring in found])
+
+    def test_busy_firms_do_not_hide_a_small_ring(self):
+        # Крупные переводы каждый с каждым дают миллионы цепочек, маленькое кольцо должно получить свою долю поиска.
+        firms = [(n / 100, a, b, 1_000_000) for n in range(10) for a in "PQRSTUVW" for b in "PQRSTUVW" if a != b]
+        table = transfers(*firms, *circle("ABC"))
+        with mock.patch("backend.rules.ring.RING_MAX_STEPS", 20_000), self.assertLogs("backend.rules.ring", "WARNING"):
+            found, unchecked = find_rings(table, build_graph(table))
+        self.assertIn(["A", "B", "C"], [ring["facts"]["cycle"] for ring in found])
+        self.assertTrue(0 < unchecked <= len(firms))
+
+    def test_one_busy_account_does_not_use_up_the_search(self):
+        # У Q тысяча переводов подряд: даже один шаг через него длиннее всей доли.
+        rows = [(0, f"P{n}", "Q", 1_000_000) for n in range(50)] + [(1 + n / 1000, "Q", "R", 1_000_000) for n in range(1000)]
+        table = transfers(*rows, *circle("ABC"))
+        with mock.patch("backend.rules.ring.RING_MAX_STEPS", 5_000), self.assertLogs("backend.rules.ring", "WARNING"):
+            found, unchecked = find_rings(table, build_graph(table))
+        self.assertEqual([ring["facts"]["cycle"] for ring in found], [["A", "B", "C"]])
+        self.assertGreater(unchecked, 0)
+
+    def test_paused_search_continues_from_the_same_place(self):
+        # Доля в один шаг: поиск много раз прерывается, но итог такой же, как без перерывов.
+        rows = [(n, a, b, 100) for n, (a, b) in enumerate(["AB", "BC", "BD", "CA", "DC", "CE", "EA", "DA", "AB", "BC", "CA"])]
+        table = transfers(*rows)
+        graph = build_graph(table)
+
+        def circles():
+            found, unchecked = find_rings(table, graph)
+            self.assertEqual(unchecked, 0)
+            cycles = ["".join(ring["facts"]["cycle"]) for ring in found]
+            return sorted(c[c.index("A"):] + c[:c.index("A")] for c in cycles)  # каждый круг пишем с A
+        whole = circles()
+        self.assertGreater(len(whole), 2)
+        with mock.patch("backend.rules.ring.fair_share", return_value=1):
+            self.assertEqual(circles(), whole)
 
 
 class RingDemoTest(unittest.TestCase):
@@ -111,7 +145,8 @@ class RingDemoTest(unittest.TestCase):
 
     def test_only_hidden_ring_is_found_with_all_its_accounts(self):
         graph = build_graph(self.table)
-        (ring,) = find_rings(self.table, graph)
+        (ring,), unchecked = find_rings(self.table, graph)
+        self.assertEqual(unchecked, 0)
         self.assertEqual(ring["tx_ids"], [row["tx_id"] for row in self.hidden])
         self.assertEqual({r["account"] for r in find_ring(self.table, graph)}, {row["main_account"] for row in self.hidden})
 
@@ -121,7 +156,7 @@ class RingDemoTest(unittest.TestCase):
         for table, count in ((self.table, 1), (big, 5)):
             graph = build_graph(table)
             began = time.perf_counter()
-            self.assertEqual(len(find_rings(table, graph)), count)
+            self.assertEqual(len(find_rings(table, graph)[0]), count)
             seconds = time.perf_counter() - began
             print(f"\nкольца на {len(table)} строк: {seconds:.2f} с")
             self.assertLess(seconds, 10)

@@ -58,7 +58,11 @@ class UploadTest(unittest.TestCase):
     def test_ring_returns_each_ring_once(self):
         rows = ["1,2026-11-01 10:00:00,A,B,100", "2,2026-11-01 11:00:00,B,C,100", "3,2026-11-01 12:00:00,C,A,100"]
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
-        self.assertEqual([r["facts"]["cycle"] for r in ring()], [["A", "B", "C"]])
+        answer = ring()
+        self.assertEqual([r["facts"]["cycle"] for r in answer["rings"]], [["A", "B", "C"]])
+        self.assertEqual(answer["unchecked"], 0)
+        with mock.patch("backend.rules.ring.RING_MAX_STEPS", 1), self.assertLogs("backend.rules.ring", "WARNING"):
+            self.assertGreater(ring()["unchecked"], 0)
 
     def test_graph_stats_counts_hubs(self):
         rows = [f"{s},2026-11-01 10:00:00,S{s},SHOP,100" for s in range(100)]
