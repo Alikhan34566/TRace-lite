@@ -160,6 +160,28 @@ class StructuringMathTest(unittest.TestCase):
     def test_single_payday_in_file_fires(self):
         self.assertEqual(self.one(*payday(4))["strength"], 1.0)
 
+    def test_single_payday_with_different_salaries_is_silent(self):
+        def day(band, other, kzt=300_000):
+            """В один день band переводов по 850 тыс. и other по kzt, каждому получателю по одному."""
+            return self.one(*[(n / 60, "X", f"R{n}", 850_000 if n < band else kzt) for n in range(band + other)])
+        self.assertIsNone(day(3, 4))
+        self.assertIsNotNone(day(3, 3))  # в полосе половина: на зарплату не похоже
+        self.assertIsNone(day(3, 4, kzt=100_000))
+        self.assertIsNotNone(day(3, 40, kzt=99_999))  # мелкие покупки схему не прячут
+        self.assertIsNone(day(3, 4, kzt=1_200_000))  # зарплаты бывают и выше порога
+
+    def test_one_receiver_is_not_a_payday(self):
+        others = [(n / 60, "X", f"E{n}", 300_000) for n in range(10)]
+        self.assertIsNotNone(self.one(*sent(3, 1), *others))
+
+    def test_payday_needs_different_receivers(self):
+        drops = [(n / 60, "X", f"D{n}", 900_000) for n in range(3)]
+        self.assertIsNotNone(self.one(*drops, *[(1 + n / 60, "X", "E", 300_000) for n in range(10)]))  # прикрытие одним счётом
+
+    def test_other_days_do_not_make_a_payday(self):
+        drops = [(n, "X", f"D{n}", 900_000) for n in range(4)]
+        self.assertIsNotNone(self.one(*drops, *[(5 * DAY + n, "X", f"E{n}", 300_000) for n in range(10)]))
+
     def test_weekly_structuring_to_one_receiver_is_not_a_salary(self):
         self.assertIsNotNone(self.one(*[row for week in range(4) for row in sent(3, start=week * 7 * DAY)]))
 

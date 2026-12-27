@@ -150,6 +150,19 @@ class ScoringDemoTest(unittest.TestCase):
         for scheme in ("honest_shop", "honest_salary", "honest_car_sale"):
             self.assertEqual(self.cards[self.main[scheme][0]]["level"], "green")
 
+    def test_firms_with_one_big_payday_are_not_red(self):
+        # Одна зарплата в файле, 225 тыс. - 1 млн: веер, рост и дробление видели в ней сразу три признака
+        table = self.table
+        salary = table["channel"] == "salary"
+        table = table.assign(amount_kzt=table["amount_kzt"].where(~salary, table["amount_kzt"] * 3))
+        table = table[~salary | (table["timestamp"] > "2026-11-20")].reset_index(drop=True)
+        graph = build_graph(table)
+        found = score_accounts(table, graph, run_rules(table, graph))
+        firms = set(table[table["channel"] == "salary"]["from_account"])
+        self.assertEqual(len(firms), 11)
+        self.assertEqual([account for account in firms if found[account]["level"] == "red"], [])
+        self.assertEqual(found[self.main["drop"][0]]["level"], "red")
+
     def test_every_account_has_a_card(self):
         self.assertEqual(set(self.cards), {*self.table["from_account"], *self.table["to_account"]})
 

@@ -5,7 +5,7 @@ import numpy as np
 
 from backend.config import (
     FAN_REGULAR_SHARE, FAN_REGULAR_TOLERANCE, STRUCT_ABOVE_SHARE, STRUCT_BAND_MIN_SHARE, STRUCT_FULL_COUNT,
-    STRUCT_MIN_COUNT, STRUCT_MIN_SENDERS, STRUCT_PAYROLL_MIN_GAP_DAYS, STRUCT_SAME_DAY_BONUS,
+    STRUCT_MIN_COUNT, STRUCT_MIN_SENDERS, STRUCT_PAYDAY_MIN_KZT, STRUCT_PAYROLL_MIN_GAP_DAYS, STRUCT_SAME_DAY_BONUS,
     STRUCT_STRENGTH_AT_MIN, STRUCT_THRESHOLD_KZT, STRUCT_WINDOW_DAYS,
 )
 from backend.rules.base import by_time, dates_only, make_result, millions, split_by
@@ -17,10 +17,23 @@ def payments(transfers):
     return list(zip(transfers["tx_id"], transfers["to_account"], days.tolist(), transfers["amount_kzt"].tolist()))
 
 
+def is_payday(window, paid):
+    """В те же дни платили и многим другим, а суммы разные: чуть ниже порога меньше половины переводов.
+
+    Так видно зарплату, даже если она в файле одна. Мелкие покупки не считаем: ими легко прикрыть схему.
+    """
+    days = {day for _, _, day, _ in payments(window)}
+    receivers = [receiver for own in paid.values() for _, receiver, day, kzt in own
+                 if day in days and kzt >= STRUCT_PAYDAY_MIN_KZT]
+    return 2 * len(window) < len(receivers) and len(set(receivers)) >= FAN_REGULAR_SHARE * len(receivers)
+
+
 def is_payroll(window, paid):
-    """Каждому по одному переводу, и похожую сумму платили и в другое время, но не чаще раза в неделю."""
+    """Каждому по одному переводу, и это день зарплаты или похожую сумму платили ещё, но не чаще раза в неделю."""
     if not window["to_account"].is_unique:
         return False
+    if is_payday(window, paid):
+        return True
     regular = 0
     for tx_id, receiver, day, kzt in payments(window):
         gaps = [abs(day - other_day) for other_id, _, other_day, other in paid[receiver]
