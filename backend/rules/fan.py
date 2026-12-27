@@ -26,12 +26,19 @@ def median_delay(incoming, outgoing):
     return float(np.median(delays)) if len(delays) else None
 
 
-def is_regular(week, outgoing):
-    """Большинству получателей похожую сумму платили и в другие недели: так выглядят зарплаты."""
+def is_regular(week, outgoing, min_gap_days=0):
+    """Большинству получателей похожую сумму платили и в другие недели: так выглядят зарплаты.
+
+    Если похожий перевод был ближе min_gap_days, получатель не считается: зарплату так часто не платят.
+    """
     pairs = week.merge(outgoing.drop(week.index), on="to_account", suffixes=("", "_other"))
     now, other = pairs["amount_kzt"], pairs["amount_kzt_other"]
     similar = (now - other).abs() <= FAN_REGULAR_TOLERANCE * np.maximum(now, other)
-    return pairs["to_account"][similar].nunique() >= FAN_REGULAR_SHARE * week["to_account"].nunique()
+    # По датам, а не по часам: зарплата в пятницу утром после пятницы вечером пришла через неделю
+    gap = (pairs["timestamp"].dt.normalize() - pairs["timestamp_other"].dt.normalize()).abs()
+    often = gap < pd.Timedelta(days=min_gap_days)
+    regular = set(pairs["to_account"][similar]) - set(pairs["to_account"][similar & often])
+    return len(regular) >= FAN_REGULAR_SHARE * week["to_account"].nunique()
 
 
 def is_steady(week, incoming):

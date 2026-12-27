@@ -58,4 +58,5 @@ STRUCT_MIN_COUNT = 3  # столько переводов в полосе за �
 STRUCT_FULL_COUNT = 6  # с этого числа сила максимальная
 STRUCT_STRENGTH_AT_MIN = 0.5  # сила на нижнем пороге
 STRUCT_SAME_DAY_BONUS = 0.1  # если все переводы в один день
+STRUCT_PAYROLL_MIN_GAP_DAYS = 7  # похожие выплаты чаще этого: уже не зарплата
 STRUCT_MIN_SENDERS = 2  # для входящих: от одного отправителя схему уже показывает он сам

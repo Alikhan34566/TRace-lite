@@ -2,8 +2,8 @@
 import numpy as np
 
 from backend.config import (
-    STRUCT_BAND_MIN_SHARE, STRUCT_FULL_COUNT, STRUCT_MIN_COUNT, STRUCT_MIN_SENDERS, STRUCT_SAME_DAY_BONUS,
-    STRUCT_STRENGTH_AT_MIN, STRUCT_THRESHOLD_KZT, STRUCT_WINDOW_DAYS,
+    STRUCT_BAND_MIN_SHARE, STRUCT_FULL_COUNT, STRUCT_MIN_COUNT, STRUCT_MIN_SENDERS,
+    STRUCT_PAYROLL_MIN_GAP_DAYS, STRUCT_SAME_DAY_BONUS, STRUCT_STRENGTH_AT_MIN, STRUCT_THRESHOLD_KZT, STRUCT_WINDOW_DAYS,
 )
 from backend.rules.base import by_time, dates_only, make_result, split_by
 from backend.rules.fan import is_regular
@@ -30,8 +30,8 @@ def best_window(transfers, min_senders):
 
 
 def is_payroll(window, outgoing):
-    """Каждому по одному переводу, и похожую сумму платили и в другое время."""
-    return window["to_account"].is_unique and is_regular(window, outgoing)
+    """Каждому по одному переводу, и похожую сумму платили и в другое время, но не чаще раза в неделю."""
+    return window["to_account"].is_unique and is_regular(window, outgoing, STRUCT_PAYROLL_MIN_GAP_DAYS)
 
 
 def window_strength(window):

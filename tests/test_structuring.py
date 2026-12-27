@@ -105,6 +105,22 @@ class StructuringMathTest(unittest.TestCase):
         self.assertIsNone(self.one(*payday(4), *payday(19, kzt=990_000)))
         self.assertIsNone(self.one(*payday(4), *payday(19, kzt=1_020_000)))  # премия 20%, выше полосы
 
+    def test_repeats_more_often_than_weekly_are_not_a_salary(self):
+        def every(days):
+            return [row for n in range(6) for row in payday(n * days, staff="ABC")]
+        self.assertIsNotNone(self.one(*every(3)))  # повтор через 9 дней тоже есть, но и через 3 дня
+        self.assertIsNotNone(self.one(*every(6)))
+        self.assertIsNone(self.one(*every(7)))
+        # Повтор мельче полосы, чтобы выдать схему за зарплату
+        self.assertIsNotNone(self.one(*payday(0), *payday(4, kzt=700_000), *payday(15)))
+
+    def test_weekly_salary_paid_at_different_hours_is_silent(self):
+        evening = [(hour + 7, *rest) for hour, *rest in payday(0)]
+        self.assertIsNone(self.one(*evening, *payday(7)))  # 6 дней и 17 часов, но дата через неделю
+
+    def test_one_extra_payment_does_not_break_a_salary(self):
+        self.assertIsNone(self.one(*payday(0), (4 * DAY, "X", "A", 850_000), *payday(15)))
+
     def test_single_payday_in_file_fires(self):
         self.assertEqual(self.one(*payday(4))["strength"], 1.0)
 
