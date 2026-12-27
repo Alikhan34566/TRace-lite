@@ -1,4 +1,4 @@
-"""Запуск из корня проекта: python -m unittest backend.test_loader"""
+"""Запуск из корня проекта: python -m unittest tests.test_loader"""
 import json
 import unittest
 from pathlib import Path
@@ -104,11 +104,14 @@ class LoadCsvTest(unittest.TestCase):
 
 class TextsTest(unittest.TestCase):
     def test_every_code_has_text_in_both_languages(self):
-        errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken"}
+        errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken",
+                  "no_file"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)
             self.assertEqual(set(texts["skip_reasons"]), set(REASONS))
+            for fact in ("{share_out}", "{hours}"):
+                self.assertIn(fact, texts["rule.transit.reason"])
 
 
 if __name__ == "__main__":
