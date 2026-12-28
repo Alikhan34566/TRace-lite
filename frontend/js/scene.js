@@ -69,7 +69,7 @@ function world(canvas, models) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.debug.checkShaderErrors = false; // драйвер Windows пишет в консоль безобидные предупреждения
   renderer.setClearColor(BACK);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 90), money = mint(), land = steppe();
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 90), money = mint(models.animals), land = steppe();
   scene.add(land.mesh);
   const stand = (n) => {
     const group = new THREE.Group();
@@ -241,7 +241,7 @@ addEventListener("pointermove", ({ clientX, clientY }) => {
 });
 
 // Ждём модели и шрифт: им подписаны банкноты. Чего-то нет: остаётся тёмный фон, форма работает и так
-Promise.all([loadModels(), document.fonts.load('500 40px "Jura"', "0ТҢҮІ").catch(() => {})]).then(([models]) => {
+Promise.all([loadModels(), Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 40px "Exo 2"`, "0ТҢ"))).catch(() => {})]).then(([models]) => {
   land = world(canvas, models);
   go(stage);
   // Экран скрыт: ширина ноль, и рисовать нечего

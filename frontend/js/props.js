@@ -108,82 +108,150 @@ export function tower() {
   return group;
 }
 
-/** Рисунок банкноты: свой, в духе тенге. Точной копии настоящей купюры нет, стоит пометка «ҮЛГІ», образец. */
-function noteTexture(value, color) {
+const PAPER = "#050B1A";
+
+/** Завиток бараньего рога: из пары таких сложен казахский орнамент. */
+function horns(pen, x, y, size, turn = 0) {
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(turn);
+  for (const side of [-1, 1]) {
+    pen.beginPath();
+    pen.moveTo(0, size);
+    for (let k = 0; k <= 30; k++) {
+      const angle = k / 30 * Math.PI * 2.1, r = size * (0.62 - k * 0.017);
+      pen.lineTo(side * (size * 0.62 - Math.cos(angle) * r), -Math.sin(angle) * r);
+    }
+    pen.stroke();
+  }
+  pen.restore();
+}
+
+/**
+ * Рисунок банкноты линиями по мотивам серии с животными: зверь, круг с орнаментом, номинал, сумма прописью.
+ * Точной копии нет намеренно: без подписи, названия банка и защитных знаков, с пометкой «ҮЛГІ», образец.
+ */
+function noteTexture({ value, words, color, animal }) {
   const canvas = Object.assign(document.createElement("canvas"), { width: 1024, height: 512 }), pen = canvas.getContext("2d");
-  pen.fillStyle = "#050B1A";
+  const tint = (alpha) => { pen.globalAlpha = alpha; };
+  pen.fillStyle = PAPER;
   pen.fillRect(0, 0, 1024, 512);
   pen.strokeStyle = pen.fillStyle = color;
-  pen.lineWidth = 5;
-  pen.strokeRect(10, 10, 1004, 492);
-  pen.lineWidth = 2;
-  pen.strokeRect(24, 24, 976, 464);
-  // Гильош: сетка волн, как на защитном фоне
-  pen.globalAlpha = 0.4;
-  for (let n = 0; n < 15; n++) {
+  pen.lineJoin = pen.lineCap = "round";
+  tint(0.07);
+  pen.fillRect(0, 0, 1024, 512);
+  tint(1);
+  pen.lineWidth = 7;
+  pen.strokeRect(8, 8, 1008, 496);
+
+  // Волны слева: поле, где на бумаге пейзаж
+  pen.lineWidth = 3;
+  for (let n = 0; n < 7; n++) {
+    tint(0.6 - n * 0.06);
     pen.beginPath();
-    for (let x = 30; x <= 994; x += 6) pen.lineTo(x, 256 + Math.sin(x / 58 + n * 0.42) * (30 + n * 11) * Math.cos(x / 310));
+    pen.moveTo(40 + n * 15, 372);
+    pen.bezierCurveTo(-10 + n * 22, 60 + n * 18, 170 + n * 10, 28 + n * 16, 520, 40 + n * 20);
     pen.stroke();
   }
-  pen.globalAlpha = 1;
-  // Рога барана вдоль краёв: казахский орнамент
+  tint(0.4);
+  for (let n = 0; n < 6; n++) {
+    pen.beginPath();
+    for (let x = 130 - n * 6; x <= 560; x += 10) pen.lineTo(x, 236 + n * 24 + Math.sin(x / 46 + n) * 9);
+    pen.stroke();
+  }
+
+  // Круг с орнаментом: витой ободок, внутри рога
+  const [cx, cy] = [716, 196];
+  tint(1);
+  pen.fillStyle = PAPER;
+  pen.beginPath();
+  pen.arc(cx, cy, 180, 0, Math.PI * 2);
+  pen.fill();
   pen.lineWidth = 4;
-  for (const y of [58, 454]) for (let x = 70; x < 980; x += 64) {
-    const up = y < 256 ? 1 : -1;
-    for (const side of [-1, 1]) {
-      pen.beginPath();
-      for (let k = 0; k <= 26; k++) {
-        const angle = k / 26 * Math.PI * 1.7, r = 14 - k * 0.38;
-        pen.lineTo(x + side * (14 - Math.cos(angle) * r), y + up * (Math.sin(angle) * r - 4));
-      }
-      pen.stroke();
+  tint(0.75);
+  for (const r of [180, 152]) {
+    pen.beginPath();
+    pen.arc(cx, cy, r, 0, Math.PI * 2);
+    pen.stroke();
+  }
+  for (let k = 0; k < 56; k++) {
+    const [a, b] = [k / 28 * Math.PI, k / 28 * Math.PI + 0.1];
+    pen.beginPath();
+    pen.moveTo(cx + Math.cos(a) * 156, cy + Math.sin(a) * 156);
+    pen.lineTo(cx + Math.cos(b) * 176, cy + Math.sin(b) * 176);
+    pen.stroke();
+  }
+  tint(0.5);
+  for (let k = 0; k < 8; k++) horns(pen, cx + Math.cos(k / 4 * Math.PI) * 106, cy + Math.sin(k / 4 * Math.PI) * 106, 34, k / 4 * Math.PI + Math.PI / 2);
+
+  // Зверь поверх круга
+  const size = 0.7, trace = (points, from) => {
+    pen.beginPath();
+    for (let k = from; k < points.length; k += 2) pen.lineTo(440 + points[k] * size, 18 + points[k + 1] * size);
+  };
+  animal.edge.forEach((points, n) => {
+    trace(points, 0);
+    pen.closePath();
+    if (!n) {
+      tint(1);
+      pen.fillStyle = PAPER;
+      pen.fill();
+      tint(0.13);
+      pen.fillStyle = color;
+      pen.fill();
     }
-  }
-  // Байтерек в круге лучей
-  pen.fillStyle = "#050B1A";
-  pen.beginPath();
-  pen.arc(250, 256, 142, 0, Math.PI * 2);
-  pen.fill();
-  pen.stroke();
-  for (let k = 0; k < 40; k++) {
-    const angle = k / 20 * Math.PI;
-    pen.beginPath();
-    pen.moveTo(250 + Math.cos(angle) * 122, 256 + Math.sin(angle) * 122);
-    pen.lineTo(250 + Math.cos(angle) * 138, 256 + Math.sin(angle) * 138);
+    tint(1);
+    pen.lineWidth = 6;
+    pen.stroke();
+  });
+  tint(0.8);
+  pen.lineWidth = 3;
+  for (const points of animal.inner) {
+    trace(points, 1);
+    if (points[0]) pen.closePath();
     pen.stroke();
   }
-  for (let n = -3; n <= 3; n++) {
-    pen.beginPath();
-    pen.moveTo(250 + n * 13, 372);
-    pen.quadraticCurveTo(250 + n * 3, 280, 250 + n * 5, 232);
-    pen.lineTo(250 + n * 19, 158);
-    pen.stroke();
-  }
-  pen.beginPath();
-  pen.arc(250, 182, 32, 0, Math.PI * 2);
-  pen.fill();
-  pen.stroke();
-  pen.fillStyle = color;
+
+  // Номинал и лента с суммой прописью
+  tint(1);
   pen.textBaseline = "middle";
-  pen.fillStyle = "#050B1A";
-  pen.fillRect(424, 150, 540, 212);
+  pen.font = '600 122px "Exo 2", sans-serif';
+  const wide = pen.measureText(value).width, left = 34 + wide + 22, room = 990 - left;
+  pen.fillStyle = PAPER;
+  pen.fillRect(20, 388, 984, 108);
   pen.fillStyle = color;
-  pen.font = '500 132px "Jura", sans-serif';
-  pen.fillText(value, 440, 222);
-  pen.font = '600 52px "Jura", sans-serif';
-  pen.fillText("ТЕҢГЕ", 446, 324);
-  pen.textAlign = "right";
-  pen.fillText("ҮЛГІ", 952, 324);
+  pen.fillText(value, 34, 440);
+  pen.lineWidth = 4;
+  pen.strokeRect(left, 398, room, 84);
+  tint(0.45);
+  pen.lineWidth = 3;
+  for (let x = left + 20; x < 980; x += 40) {
+    horns(pen, x, 408, 11);
+    horns(pen, x, 472, 11, Math.PI);
+  }
+  tint(1);
+  let letter = 50;
+  do pen.font = `700 ${letter}px "Exo 2", sans-serif`; while (pen.measureText(words).width > room - 28 && letter-- > 20);
+  const long = pen.measureText(words).width, start = left + (room - long) / 2;
+  pen.fillStyle = PAPER;
+  pen.fillRect(start - 8, 418, long + 16, 46);
+  pen.fillStyle = color;
+  pen.fillText(words, start, 442);
+  pen.font = '600 46px "Exo 2", sans-serif';
+  pen.fillText("ҮЛГІ", 66, 66);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
 
-/** Банкноты: три номинала и несколько изгибов на всех, чтобы не считать каждую отдельно. */
-export function mint() {
-  const papers = [["20 000", "#19D3E6"], ["10 000", "#C9CDEA"], ["5 000", "#7FE3EF"]].map(([value, color]) =>
-    new THREE.MeshBasicMaterial({ map: noteTexture(value, color), side: THREE.DoubleSide, transparent: true }));
+/** Банкноты: три номинала и несколько изгибов на всех, чтобы не считать каждую отдельно. Красной купюры нет: красный значит риск. */
+export function mint(animals) {
+  const papers = [
+    { value: "20000", words: "ЖИЫРМА МЫҢ ТЕҢГЕ", color: "#19D3E6", animal: animals.horse },
+    { value: "10000", words: "ОН МЫҢ ТЕҢГЕ", color: "#B9A2FF", animal: animals.leopard },
+    { value: "1000", words: "БІР МЫҢ ТЕҢГЕ", color: "#D5D8F0", animal: animals.dogs },
+  ].map((look) => new THREE.MeshBasicMaterial({ map: noteTexture(look), side: THREE.DoubleSide, transparent: true }));
   const shapes = [0, 1, 2, 3].map(() => new THREE.PlaneGeometry(0.62, 0.31, 10, 3));
   return {
     papers,

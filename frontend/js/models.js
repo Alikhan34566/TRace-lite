@@ -31,10 +31,11 @@ async function read(name) {
 }
 
 export async function loadModels() {
-  const [vanData, atmData, manData] = await Promise.all(["van", "atm", "man"].map(read));
+  const [vanData, atmData, manData, animals] = await Promise.all(["van", "atm", "man", "notes"].map(read));
   const body = lines(manData), clips = Object.fromEntries(Object.entries(manData.clips).map(([name, { frames, hands }]) => [name, { frames: frames.map((frame) => metres(frame, manData.unit)), hands }]));
 
   return {
+    animals, // контуры зверей для банкнот
     van() {
       const group = new THREE.Group(), hull = new THREE.Group(), { unit, parts } = vanData;
       hull.add(build(metres(parts.body.points, unit), lines(parts.body)), build(metres(parts.grille.points, unit), lines(parts.grille)), build(metres(parts.glass.points, unit), lines(parts.glass), pens.accent, glow));
