@@ -31,9 +31,17 @@ async page => {
   await page.locator("#threshold").fill("90"); await page.waitForTimeout(600);
   await page.click("#reset"); await page.waitForTimeout(200); await page.focus("#list");
   ok("список: последняя строка целая", await page.evaluate(() => { const l = document.getElementById("list"); return l.clientHeight % l.querySelector("li").offsetHeight === 0; }));
-  const teal = await page.evaluate(() => { const c = "rgb(63, 208, 201)"; return [...document.querySelectorAll("body *")].filter(n => n.checkVisibility()).filter(n => { const s = getComputedStyle(n);
-    return s.color === c || s.backgroundColor === c || s.accentColor === c || ["Left", "Top", "Bottom", "Right"].some(d => parseFloat(s["border" + d + "Width"]) && s["border" + d + "Color"] === c); }).map(n => n.tagName + "." + n.getAttribute("aria-selected")); });
-  ok("бирюзы нет " + teal, !teal.length);
+  // Цвет берём из tokens.css: со старым оттенком, вписанным сюда, проверка проходила всегда
+  const teal = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--accent)"; const accent = getComputedStyle(probe).color; probe.remove();
+    const found = new Set();
+    for (const n of document.querySelectorAll("body *")) for (const p of n.checkVisibility() ? [null, "::before", "::after"] : []) {
+      const s = getComputedStyle(n, p); if (p && s.content === "none") continue;
+      if (s.color === accent || s.backgroundColor === accent || s.accentColor === accent || ["Left", "Top", "Bottom", "Right"].some(d => parseFloat(s["border" + d + "Width"]) && s["border" + d + "Color"] === accent)) found.add((n.id || n.className || n.tagName) + (p || ""));
+    }
+    return [...found];
+  });
+  ok("бирюза только у выбранной строки: " + teal, teal.length === 1 && /^row-\d+::after$/.test(teal[0]));
   await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
   ok("↓ и Enter", (await text("card-account")) === "ACC29257");
   await page.keyboard.press("/"); ok("/ командная строка", await page.evaluate(() => document.activeElement.id === "command-input"));
