@@ -26,8 +26,9 @@ export function drawDossier(card, threshold) {
   $("extras-block").hidden = !extras.length;
   $("capped").textContent = sum === card.score ? "" : t("ui/capped", { sum, score: card.score });
   $("extras").replaceChildren(...extras.map(reasonRow));
+  $("flow").replaceChildren(pair(t("ui/in_kzt"), money(summary.in_kzt)), pair(t("ui/out_kzt"), money(summary.out_kzt)));
   $("summary").replaceChildren(...[
-    ["in_kzt", money(summary.in_kzt)], ["out_kzt", money(summary.out_kzt)], ["counterparties", number(summary.counterparties)],
+    ["counterparties", number(summary.counterparties)],
     ["tx_count", number(summary.tx_count)], ["first_seen", dateText(summary.first_seen)], ["last_seen", dateText(summary.last_seen)],
   ].map(([name, value]) => pair(t(`ui/${name}`), value)));
 }

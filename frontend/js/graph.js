@@ -9,6 +9,7 @@ const ROLES = ["source", "transit", "receiver", "victim", "normal"];
 const ROW = 62, COLUMN = 104; // меньше нельзя: подписи под узлами налезут друг на друга
 const TIGHT = 78; // столбцы ближе уже не ставим: подписи рядом стоящих счетов сольются
 const SIDE = 44; // от края панели до середины крайнего узла: половина подписи и запас
+const ROOMY = 600, LARGEST = 1.35; // px: панель больше этого, и граф растёт вместе с ней, но не сильнее чем в 1,35 раза
 const READABLE = 12; // px: мельче подписи не сжимаем, дальше граф двигают мышью
 let cy, trail, edge, onOpen;
 let hasReasons = false, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
@@ -39,8 +40,9 @@ function flowPlaces(account, nodes, edges, width, height) {
   const left = nodes.filter((node) => senders.has(node.account)), right = nodes.filter((node) => node.account !== account && !senders.has(node.account));
   // Столбцы не помещаются в свою половину: счёт сдвигается туда, где соседей меньше
   const crowded = COLUMN * (Math.max(columnsOf(left), columnsOf(right)) + 0.6) > width / 2;
-  const step = crowded ? Math.min(COLUMN, Math.max(TIGHT, (width - 2 * SIDE) / (columnsOf(left) + columnsOf(right)))) : COLUMN;
-  const middle = crowded ? SIDE + step * columnsOf(left) : width / 2;
+  const step = crowded ? Math.max(TIGHT, (width - 2 * SIDE) / (columnsOf(left) + columnsOf(right))) : COLUMN;
+  // Соседи только с одной стороны: сдвигаем счёт в другую, иначе половина панели пустая
+  const middle = crowded ? SIDE + step * columnsOf(left) : width * (!left.length ? 0.3 : !right.length ? 0.7 : 0.5);
   const places = { [account]: { x: middle, y: height / 2 } };
   for (const [side, group] of [[-1, left], [1, right]]) {
     const columns = columnsOf(group), each = Math.ceil(group.length / columns), edgeX = crowded ? step * columns : width / 2 - 60;
@@ -56,25 +58,37 @@ function flowPlaces(account, nodes, edges, width, height) {
 
 /** Свободный вид шире панели: сдвигаем узлы ближе, а подписи не уменьшаем. */
 function squeeze(width, height) {
-  const nodes = cy.nodes(), top = 26, bottom = 46; // под узлом ещё подпись
-  for (const [axis, from, to] of [["x", SIDE, width - SIDE], ["y", top, height - bottom]]) {
-    const all = nodes.map((node) => node.position(axis)), low = Math.min(...all), span = Math.max(...all) - low || 1;
-    nodes.forEach((node, n) => { node.position(axis, from + (all[n] - low) / span * (to - from)); });
+  const nodes = cy.nodes(), limits = { x: [SIDE, width - SIDE], y: [26, height - 46] }; // снизу больше: под узлом подпись
+  const spots = nodes.map((node) => ({ ...node.position() })), keep = (value, [from, to]) => Math.min(to, Math.max(from, value));
+  for (const axis of ["x", "y"]) {
+    const all = spots.map((spot) => spot[axis]), low = Math.min(...all), span = Math.max(...all) - low || 1, [from, to] = limits[axis];
+    spots.forEach((spot, n) => { spot[axis] = from + (all[n] - low) / span * (to - from); });
   }
+  // Сблизили, и соседи могли налезть друг на друга: раздвигаем по той оси, где ближе до свободного места
+  for (let turn = 0; turn < 80; turn++) for (const a of spots) for (const b of spots) {
+    const gapX = TIGHT - Math.abs(a.x - b.x), gapY = ROW - Math.abs(a.y - b.y);
+    if (a === b || gapX <= 0 || gapY <= 0) continue;
+    const axis = gapX < gapY ? "x" : "y", push = Math.min(gapX, gapY) / 2 * (a[axis] < b[axis] ? -1 : 1);
+    a[axis] = keep(a[axis] + push, limits[axis]);
+    b[axis] = keep(b[axis] - push, limits[axis]);
+  }
+  nodes.forEach((node, n) => { node.position(spots[n]); });
 }
 
 function place() {
   if (!cy || !cy.width()) return;
-  const { nodes, edges } = view(), width = cy.width(), height = cy.height() - 24, ring = ringOrder(trail);
+  const scale = Math.min(LARGEST, Math.max(1, Math.min(cy.width(), cy.height()) / ROOMY));
+  const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail);
+  cy.edges("[step > 1]").toggleClass("scatter", free && !ring.length); // в свободном виде цифры у края: в центре им тесно
   if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 16, nodeRepulsion: 9000, idealEdgeLength: 90, nodeDimensionsIncludeLabels: true }).run();
   else {
     const places = ring.length ? ringPlaces(ring, nodes, edges, width, height) : flowPlaces(trail.account, nodes, edges, width, height);
     cy.nodes().positions((node) => places[node.id()]);
-    cy.zoom(1).pan({ x: 0, y: 0 });
+    cy.zoom(scale).pan({ x: 0, y: 0 });
   }
   const box = cy.elements().boundingBox();
-  if (free || box.x1 < 0 || box.y1 < 0 || box.x2 > cy.width() || box.y2 > cy.height()) cy.fit(undefined, 16);
-  if (cy.zoom() > 1) cy.zoom(1).center();
+  if (free || box.x1 < 0 || box.y1 < 0 || box.x2 > width || box.y2 > height + 24) cy.fit(undefined, 16);
+  if (cy.zoom() > scale) cy.zoom(scale).center();
   const smallest = READABLE / parseFloat(css("--size-label"));
   if (cy.zoom() >= smallest) return;
   const close = free && cy.zoom() > smallest * 0.7; // намного больше панели: не сжимаем, граф двигают мышью
@@ -104,6 +118,7 @@ function style() {
       "text-background-shape": "roundrectangle", "text-background-padding": 4 } },
     // Много отправителей к одному счёту: цифра у отправителя, иначе посередине они налезают друг на друга
     { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
+    { selector: "edge.scatter", style: { label: "", "target-label": "data(step)", "target-text-offset": 34 } },
     { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
   ];
 }
@@ -117,6 +132,11 @@ function drawLegend() {
     item.append(mark, t(`roles/${role}`));
     return item;
   }));
+  if (trail.edges.some((one) => one.step)) {
+    const item = el("li");
+    item.append(el("b", "", "1"), t("ui/step_legend"));
+    $("legend").append(item);
+  }
   $("roles").replaceChildren($("roles").firstElementChild, ...roles.map((role) => {
     const label = el("label"), box = el("input");
     Object.assign(box, { type: "checkbox", checked: !hiddenRoles.has(role) });
@@ -160,8 +180,7 @@ function draw() {
   const folded = fold(trail).nodes.length < trail.nodes.length;
   $("show-all").disabled = !folded;
   $("show-all").setAttribute("aria-pressed", expanded);
-  $("show-all").title = t(expanded ? "ui/show_less" : "ui/show_all");
-  $("show-all").setAttribute("aria-label", $("show-all").title);
+  $("show-all").setAttribute("aria-label", t(!folded ? "ui/all_shown" : expanded ? "ui/show_less" : "ui/show_all"));
   $("trail-note").textContent = [
     !hasReasons && t("ui/no_evidence"),
     trail.hidden_accounts && t("ui/hidden_accounts", { count: trail.hidden_accounts }),
@@ -197,6 +216,17 @@ function drawTransfers(next, line) {
   }));
   $("transfers-note").textContent = edge.transfers.length < edge.count
     ? t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }) : "";
+}
+
+/** Переводы с клавиатуры: по очереди стрелки счёта под курсором графа, а без курсора открытого счёта. */
+export function nextTransfers() {
+  const seen = cy.nodes().filter((node) => node.visible()), node = seen[at] ?? cy.getElementById(trail.account);
+  const { edges } = view(), stepOf = (line) => line.data("step") ?? Infinity; // сначала стрелки схемы
+  const lines = node.connectedEdges().filter((one) => one.visible()).toArray().sort((a, b) => stepOf(a) - stepOf(b) || 0);
+  if (!lines.length) return;
+  const line = lines[(lines.findIndex((one) => edges[one.data("n")] === edge) + 1) % lines.length];
+  drawTransfers(edges[line.data("n")], line);
+  $("graph-cursor").textContent = $("transfers-title").textContent;
 }
 
 export function closeTransfers() {

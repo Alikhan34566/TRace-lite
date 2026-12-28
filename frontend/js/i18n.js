@@ -19,10 +19,7 @@ export async function setLang(next) {
   document.documentElement.lang = next === "kz" ? "kk" : "ru";
   try { localStorage.setItem("lang", next); } catch { /* выбор не запомнится, но язык сменится */ }
   for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
-  for (const node of document.querySelectorAll("[data-i18n-label]")) {
-    node.setAttribute("aria-label", t(node.dataset.i18nLabel));
-    if (node.matches("button")) node.title = t(node.dataset.i18nLabel);
-  }
+  for (const node of document.querySelectorAll("[data-i18n-label]")) node.setAttribute("aria-label", t(node.dataset.i18nLabel));
   for (const node of document.querySelectorAll("[data-i18n-placeholder]")) node.placeholder = t(node.dataset.i18nPlaceholder);
 }
 

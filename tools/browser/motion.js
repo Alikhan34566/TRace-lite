@@ -1,12 +1,15 @@
 async page => {
   const out = [], errors = []; page.on("pageerror", e => errors.push(e.message)); page.on("console", m => m.type() === "error" && !/ERR_FAILED/.test(m.text()) && errors.push(m.text()));
   const ok = (n, v) => out.push((v ? "ok   " : "FAIL ") + n), text = id => page.locator("#" + id).innerText();
+  // Снимок экрана, а не toDataURL: у WebGL между кадрами он всегда пустой
+  const frozen = async () => { const clip = { x: 700, y: 80, width: 600, height: 500 }, a = await page.screenshot({ clip }); await page.waitForTimeout(400); return a.equals(await page.screenshot({ clip })); };
   const tiles = async () => (await page.locator("#tiles b").allInnerTexts()).slice(1).join("/");
   const load = async () => { await page.click("#demo"); await page.waitForSelector("#upload-report:not([hidden])"); await page.click("#open-accounts"); await page.waitForSelector("[data-view=main]"); };
   const open = async (a, wait) => { await page.fill("#command-input", a); await page.keyboard.press("Enter"); await page.waitForFunction(x => document.getElementById("card-account").textContent === x, a); await page.waitForTimeout(wait); };
   await page.goto("BASE"); await page.waitForSelector("[data-view=upload]"); await page.waitForTimeout(250);
   await page.click("[data-lang=kz]"); await page.waitForTimeout(1300); ok("язык сменили посреди расшифровки: " + (await text("upload-heading")).replace(/\s+/g, " "), /^Ақша қайда кетті\?$/i.test((await text("upload-heading")).replace(/\s+/g, " ")));
   await page.click("[data-lang=ru]"); await page.waitForTimeout(200);
+  await page.waitForSelector("#pause:not([hidden])"); ok("сцена движется", !(await frozen())); await page.click("#pause"); await page.waitForTimeout(200); ok("пауза остановила сцену", await frozen()); await page.click("#pause"); await page.waitForTimeout(200); ok("сцена снова движется", !(await frozen()));
   await load(); await page.keyboard.press("Enter"); await page.waitForSelector("#dossier:not([hidden])", { timeout: 600 }); ok("Enter сработал во время перехода", true);
   await page.waitForTimeout(900); ok("переход убран", await page.locator(".panel").evaluateAll(l => l.every(n => !n.style.clipPath)));
   await open("ACC72141", 60); await open("ACC79130", 60); await open("ACC28017", 1500);
@@ -23,8 +26,8 @@ async page => {
   await page.waitForSelector("[data-view=main]"); await page.click("#new-file"); await page.route("**/api/upload", async r => { await new Promise(d => setTimeout(d, 2500)); await r.continue(); });
   await page.click("#demo"); await page.waitForTimeout(200); out.push("     кадры, поле: " + await gaps(() => page.waitForTimeout(1500))); await page.waitForSelector("#upload-report:not([hidden])"); await page.unroute("**/api/upload");
   out.push("     кадры, переход: " + await gaps(async () => { await page.click("#open-accounts"); await page.waitForTimeout(900); }));
-  await page.emulateMedia({ reducedMotion: "reduce" }); await open("ACC72141", 0); ok("меньше движения: сразу 94", (await text("card-score")) === "94" && await page.evaluate(() => document.getElementById("graph")._cyreg.cy.edges().every(e => +e.style("opacity") === 1)));
-  await page.click("#new-file"); await page.click("#demo"); await page.waitForSelector("#upload-report:not([hidden])"); await page.waitForTimeout(300); ok("меньше движения: сцена стоит", await page.evaluate(async () => { const c = document.getElementById("scene"), a = c.toDataURL(); await new Promise(d => setTimeout(d, 400)); return a === c.toDataURL(); })); await page.emulateMedia({ reducedMotion: null });
+  await page.emulateMedia({ reducedMotion: "reduce" }); await open("ACC79130", 0); await open("ACC72141", 0); ok("меньше движения: сразу 94", (await text("card-score")) === "94" && await page.evaluate(() => document.getElementById("graph")._cyreg.cy.edges().every(e => +e.style("opacity") === 1)));
+  await page.click("#new-file"); await page.click("#demo"); await page.waitForSelector("#upload-report:not([hidden])"); await page.waitForTimeout(300); ok("меньше движения: сцена стоит", await frozen()); await page.emulateMedia({ reducedMotion: null });
   await page.route("**/gsap.min.js", r => r.abort()); await page.evaluate(() => localStorage.removeItem("loaded")); await page.reload(); await page.waitForSelector("[data-view=upload]"); await load(); await open("ACC72141", 50);
   ok("GSAP не загрузился: экран работает", (await text("card-score")) === "94"); ok("ошибок нет " + errors.join("|"), !errors.length);
   await page.unroute("**/gsap.min.js"); const drawn = () => page.evaluate(() => { const c = document.getElementById("scene"); return !c.hidden && c.width > 300; });

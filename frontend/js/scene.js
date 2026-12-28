@@ -197,6 +197,8 @@ function world(canvas, models) {
 
 const canvas = $("scene"), steps = [...document.querySelectorAll("[data-stage]")];
 let land = null, frame = 0, was = 0, time = 0, at = 0, stage = 0, checking = false;
+let paused = false;
+const still = () => isStill() || paused;
 const surf = { wave: 0 }, pointer = { x: 0, y: 0 }, lean = { x: 0, y: 0 };
 
 function draw() {
@@ -209,7 +211,8 @@ function go(next) {
   steps.forEach((step, n) => step.setAttribute("aria-current", n === stage));
   if (!land) return;
   const view = { x: stage * GAP, ...VIEWS[stage] };
-  if (isStill()) {
+  if (still()) {
+    window.gsap?.killTweensOf([land.eye, surf]);
     Object.assign(land.eye, view);
     surf.wave = 99;
     at = LASTS; // сразу конец сценки: на проверке видно найденную пачку
@@ -239,6 +242,16 @@ export function runScene(busy) {
   if (busy) go(CHECK);
 }
 
+function play() {
+  cancelAnimationFrame(frame);
+  if (!still() && canvas.clientWidth) frame = requestAnimationFrame((now) => { was = now; tick(now); });
+}
+
+$("pause").addEventListener("click", () => {
+  paused = !paused;
+  $("pause").setAttribute("aria-pressed", paused);
+  play();
+});
 steps.forEach((step, n) => step.addEventListener("click", () => { if (!checking) go(n); }));
 addEventListener("pointermove", ({ clientX, clientY }) => {
   pointer.x = clientX / innerWidth * 2 - 1;
@@ -249,13 +262,14 @@ addEventListener("pointermove", ({ clientX, clientY }) => {
 Promise.all([loadModels(), Promise.all([600, 700].map((weight) => document.fonts.load(`${weight} 40px "Exo 2"`, "0ТҢ"))).catch(() => {})]).then(([models]) => {
   land = world(canvas, models);
   go(stage);
+  $("pause").hidden = isStill();
   // Экран скрыт: ширина ноль, и рисовать нечего
   new ResizeObserver(([{ contentRect: { width, height } }]) => {
     cancelAnimationFrame(frame);
     if (!width) return;
     land.resize(width, height);
     draw();
-    if (!isStill()) frame = requestAnimationFrame((now) => { was = now; tick(now); });
+    play();
   }).observe(canvas);
 }).catch(() => {
   land = null;

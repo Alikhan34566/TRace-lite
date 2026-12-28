@@ -2,7 +2,8 @@
 import { ApiError, getAccount, getAccounts, getSummary, getTrail } from "./api.js";
 import { $ } from "./dom.js";
 import { drawDossier } from "./dossier.js";
-import { closeRoles, closeTransfers, drawTrail, redrawTrail, setUpGraph } from "./graph.js";
+import { isExtra, reasonParts } from "./format.js";
+import { closeRoles, closeTransfers, drawTrail, nextTransfers, redrawTrail, setUpGraph } from "./graph.js";
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
@@ -47,11 +48,27 @@ async function attempt(action) {
       show("upload");
     } else {
       problem = error;
+      syncCommand();
       again = action;
       if (document.body.dataset.view !== "main") show("problem");
     }
   }
   drawProblem();
+}
+
+function commandError(text = "") {
+  $("command-error").textContent = text;
+  $("command-input").setAttribute("aria-invalid", Boolean(text));
+}
+
+/** В поле поиска тот счёт, который на экране: после клика по списку или обрыва там остался бы другой. */
+function syncCommand() {
+  if ($("command-input").value) $("command-input").value = state.card?.account ?? "";
+}
+
+/** Главная причина словами над графом: схему понятно и без чтения стрелок. */
+function drawLead() {
+  $("trail-lead").textContent = reasonParts(state.card?.reasons.find((reason) => !isExtra(reason)))?.text ?? "";
 }
 
 const listData = () => ({ ...state, opened: state.card?.account });
@@ -62,13 +79,15 @@ async function openMain() {
   Object.assign(state, { summary, accounts, startThreshold: summary.threshold, filter: "all", card: null });
   $("threshold").value = summary.threshold;
   $("threshold-value").textContent = summary.threshold;
-  $("command-input").value = $("command-error").textContent = "";
+  $("command-input").value = "";
+  commandError();
   show("main");
   drawTrail(null);
   drawDossier(null);
   drawList(listData());
   stepCursor(0);
   $("list").focus();
+  if (accounts[0]?.main_reason) openAccount(accounts[0].account); // самый рискованный счёт виден сразу
 }
 
 function openAccount(account) {
@@ -80,16 +99,19 @@ function openAccount(account) {
     } catch (error) {
       if (mine !== opening) return;
       if (error.code !== "account_not_found") throw error;
-      $("command-error").textContent = t("upload_errors/account_not_found", { account });
+      commandError(t("upload_errors/account_not_found", { account }));
       return;
     }
     if (mine !== opening) return; // пока ждали ответ, открыли другой счёт
     state.card = card;
-    $("command-error").textContent = "";
+    commandError();
+    syncCommand();
     markOpened(card.account); // номер мог быть набран в другом регистре
     drawDossier(card, state.summary.threshold);
     revealDossier(card);
+    drawLead();
     drawTrail(trail, card.reasons.length > 0);
+    $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
   });
 }
@@ -97,6 +119,7 @@ function openAccount(account) {
 function closeAccount() {
   opening += 1;
   state.card = null;
+  syncCommand();
   markOpened(null);
   drawDossier(null);
   drawTrail(null);
@@ -134,10 +157,11 @@ function redraw() {
   for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang === savedLang());
   drawUpload();
   drawProblem();
-  $("command-error").textContent = "";
+  commandError();
   if (!state.summary) return;
   drawList(listData());
   drawDossier(state.card, state.summary.threshold);
+  drawLead();
   redrawTrail();
 }
 
@@ -151,7 +175,7 @@ function onKey(event) {
   if (document.body.dataset.view !== "main" || event.ctrlKey || event.altKey || event.metaKey) return;
   const field = event.target.matches("input"), button = event.target.matches("button, a, summary");
   if (event.key === "Escape") {
-    if (field) { event.target.blur(); $("command-error").textContent = ""; }
+    if (field) { event.target.blur(); commandError(); }
     else closeRoles() || closeTransfers() || closeAccount();
   } else if (field) {
     return;
@@ -163,6 +187,8 @@ function onKey(event) {
     $("command-input").select();
   } else if (event.code === "KeyG") {
     if (state.card) $("graph").focus();
+  } else if (event.code === "KeyT") {
+    if (state.card) nextTransfers();
   } else {
     return;
   }
@@ -184,6 +210,7 @@ $("tiles").addEventListener("click", ({ target }) => {
 });
 $("threshold").addEventListener("input", ({ target }) => setThreshold(target.value));
 $("reset").addEventListener("click", () => setThreshold(state.startThreshold, 0));
+$("command-input").addEventListener("input", () => commandError());
 $("command").addEventListener("submit", (event) => {
   event.preventDefault();
   const account = $("command-input").value.trim();

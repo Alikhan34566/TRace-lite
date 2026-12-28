@@ -11,7 +11,10 @@ async page => {
   await shot("upload"); ok("загрузка помещается", await fits());
   await page.route("**/api/upload", async r => { await new Promise(d => setTimeout(d, 900)); await r.continue(); }); await page.click("#demo"); await page.waitForTimeout(600);
   ok("«Проверяем N строк»", /20.793 строки/i.test(await text("checking"))); await shot("wait");
-  await page.click("#open-accounts"); await page.waitForSelector("[data-view=main]");
+  await page.waitForSelector("#upload-report:not([hidden])"); ok("итог загрузки: счета и риск", (await page.locator("#found dd").allInnerTexts()).join("/").replace(/\s/g, " ") === "1 107/5/4");
+  await page.click("#open-accounts"); await page.waitForSelector("[data-view=main]"); await page.waitForSelector("#dossier:not([hidden])"); await page.waitForTimeout(600);
+  ok("самый рискованный счёт открыт сам", (await text("card-account")) === "ACC72141"); ok("причина над графом", /^Кольцо: деньги прошли/.test(await text("trail-lead")));
+  await page.keyboard.press("t"); ok("T: переводы по стрелке схемы", /ACC39364 → ACC72141/.test(await text("transfers-title"))); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
   await shot("empty"); ok("главный помещается", await fits());
   await page.keyboard.press("Enter"); await page.waitForSelector("#dossier:not([hidden])"); await page.waitForTimeout(600);
   await shot("ring"); ok("Enter открыл первый", (await text("card-account")) === "ACC72141");
@@ -27,6 +30,7 @@ async page => {
   const reds = () => page.evaluate(() => document.getElementById("graph")._cyreg.cy.nodes(".red").length);
   await page.locator("#threshold").fill("90"); await page.waitForTimeout(600);
   await page.click("#reset"); await page.waitForTimeout(200); await page.focus("#list");
+  ok("список: последняя строка целая", await page.evaluate(() => { const l = document.getElementById("list"); return l.clientHeight % l.querySelector("li").offsetHeight === 0; }));
   const teal = await page.evaluate(() => { const c = "rgb(63, 208, 201)"; return [...document.querySelectorAll("body *")].filter(n => n.checkVisibility()).filter(n => { const s = getComputedStyle(n);
     return s.color === c || s.backgroundColor === c || s.accentColor === c || ["Left", "Top", "Bottom", "Right"].some(d => parseFloat(s["border" + d + "Width"]) && s["border" + d + "Color"] === c); }).map(n => n.tagName + "." + n.getAttribute("aria-selected")); });
   ok("бирюзы нет " + teal, !teal.length);
@@ -35,6 +39,7 @@ async page => {
   await page.keyboard.press("/"); ok("/ командная строка", await page.evaluate(() => document.activeElement.id === "command-input"));
   await page.keyboard.type("NOPE"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
   ok("нет счёта: текст", /NOPE не найден/.test(await text("command-error"))); await shot("notfound");
+  await page.keyboard.type("1"); ok("ошибка поиска исчезла при наборе", !(await page.locator("#command-error").textContent()));
   await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600); await shot("drop");
   ok("после команды фокус в списке", await page.evaluate(() => document.activeElement.id === "list"));
   await page.evaluate(() => { const d = document.getElementById("dossier"); d.scrollTop = d.scrollHeight; }); await page.fill("#command-input", "acc72141"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);

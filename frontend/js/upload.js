@@ -1,7 +1,7 @@
 /** Экран загрузки: выбор файла, ожидание, итог или ошибка. */
-import { ApiError, getDemo, sendFile } from "./api.js";
+import { ApiError, getDemo, getSummary, sendFile } from "./api.js";
 import { $, pair } from "./dom.js";
-import { number } from "./format.js";
+import { number, tileCounts } from "./format.js";
 import { lang, plural, t } from "./i18n.js";
 import { remember } from "./memory.js";
 
@@ -23,7 +23,7 @@ export function errorText({ code, details }) {
 export function drawUpload(next = shown) {
   if (next.part !== shown.part) runScene(next.part === "wait");
   shown = next;
-  const { part, rows, report, error } = shown;
+  const { part, rows, report, summary, error } = shown;
   $("upload-start").hidden = part !== "start";
   $("upload-wait").hidden = part !== "wait";
   $("upload-report").hidden = part !== "report";
@@ -31,6 +31,8 @@ export function drawUpload(next = shown) {
   for (const link of document.querySelectorAll(".skipped-link")) link.href = `api/skipped?lang=${lang}`;
   if (part === "wait") $("checking").textContent = rows > 0 ? t("ui/checking", { rows: plural("ui/rows_count", rows) }) : t("ui/checking_file");
   if (part === "report") {
+    $("found").hidden = !summary;
+    if (summary) for (const [name, count] of Object.entries(tileCounts(summary))) $(`found-${name}`).textContent = number(count);
     $("accepted").textContent = number(report.accepted);
     $("skipped").textContent = number(report.skipped);
     $("without-time").textContent = report.without_time ? t("upload_warnings/without_time", report) : "";
@@ -56,7 +58,9 @@ async function take(getFile) {
     // Считаем строки только для надписи. Не вышло: файл слишком большой или изменился, тогда ответит сервер
     const text = await file.text().catch(() => "");
     drawUpload({ part: "wait", rows: text.split("\n").filter((line) => line.trim()).length - 1 });
-    drawUpload({ part: "report", report: await sendFile(file) });
+    const report = await sendFile(file);
+    // Итог по риску необязателен: не пришёл, файл всё равно загружен
+    drawUpload({ part: "report", report, summary: await getSummary().catch(() => null) });
     remember(true);
     $("open-accounts").focus();
   } catch (error) {

@@ -48,7 +48,12 @@
         <div class="progress"></div>
       </div>
       <div id="upload-report" hidden>
-        <dl class="totals">
+        <dl class="totals" id="found">
+          <div><dt data-i18n="ui/accounts"></dt><dd id="found-all"></dd></div>
+          <div class="red"><dt data-i18n="levels/red"></dt><dd id="found-red"></dd></div>
+          <div class="yellow"><dt data-i18n="levels/yellow"></dt><dd id="found-yellow"></dd></div>
+        </dl>
+        <dl class="totals rows">
           <div><dt data-i18n="ui/accepted"></dt><dd id="accepted"></dd></div>
           <div><dt data-i18n="ui/skipped"></dt><dd id="skipped"></dd></div>
         </dl>
@@ -68,6 +73,9 @@
           <a id="refused-link" class="skipped-link link" download data-i18n="ui/download_skipped"></a>
         </p>
       </div>
+      <button type="button" id="pause" class="pause" aria-pressed="false" data-i18n-label="ui/pause" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M9 5v14M15 5v14"/><path class="play" d="M8 5l11 7-11 7z"/></svg>
+      </button>
       <ol class="steps" id="steps">
         <li><button type="button" data-stage="0"><b>1</b><span data-i18n="ui/stage_collect"></span><small data-i18n="ui/stage_collect_text"></small></button></li>
         <li><button type="button" data-stage="1"><b>2</b><span data-i18n="ui/stage_leave"></span><small data-i18n="ui/stage_leave_text"></small></button></li>
@@ -104,7 +112,7 @@
         <input type="range" id="threshold" min="0" max="100">
       </div>
       <p id="list-note" class="note" role="status"></p>
-      <ul id="list" role="listbox" tabindex="0" aria-labelledby="h-list"></ul>
+      <div class="list-box"><ul id="list" role="listbox" tabindex="0" aria-labelledby="h-list"></ul></div>
       <p id="list-more" class="note"></p>
     </section>
 
@@ -128,7 +136,9 @@
             </button>
           </div>
           <p id="trail-count" class="count"></p>
+          <p class="hint" data-i18n="ui/transfers_hint"></p>
         </div>
+        <p id="trail-lead" class="trail-lead"></p>
         <fieldset id="roles" class="roles" hidden><legend data-i18n="ui/filter"></legend></fieldset>
         <div id="graph" class="graph" tabindex="0" role="application" data-i18n-label="ui/graph_label"></div>
         <p id="graph-cursor" class="sr-only" role="status"></p>
@@ -152,8 +162,8 @@
 
     <section class="panel dossier-panel" id="dossier-panel" aria-labelledby="h-dossier">
       <h2 id="h-dossier"><b>3</b><span data-i18n="ui/dossier"></span></h2>
+      <p id="opened" class="sr-only" role="status"></p>
       <div class="empty" id="dossier-empty">
-        <h3 data-i18n="ui/choose_account"></h3>
         <p data-i18n="ui/choose_dossier"></p>
       </div>
       <div class="dossier" id="dossier" hidden>
@@ -161,6 +171,7 @@
         <div class="risk" id="card-risk">
           <strong id="card-score"></strong>
           <p id="card-level" class="caption"></p>
+          <dl id="flow" class="flow"></dl>
         </div>
         <section>
           <h3 data-i18n="ui/reasons"></h3>
@@ -189,6 +200,7 @@
     <span><kbd>Enter</kbd> <span data-i18n="ui/key_open"></span></span>
     <span><kbd>/</kbd> <span data-i18n="ui/key_command"></span></span>
     <span><kbd>G</kbd> <span data-i18n="ui/key_graph"></span></span>
+    <span><kbd>T</kbd> <span data-i18n="ui/key_transfers"></span></span>
     <span><kbd>Esc</kbd> <span data-i18n="ui/key_close"></span></span>
   </footer>
   </body>
