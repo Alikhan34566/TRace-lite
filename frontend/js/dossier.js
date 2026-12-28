@@ -13,6 +13,7 @@ export function drawDossier(card, threshold) {
   $("dossier-empty").hidden = Boolean(card);
   $("dossier").hidden = !card;
   if (!card) return;
+  if ($("card-account").textContent !== card.account) $("dossier").scrollTop = 0; // новый счёт: оценка снова видна
   const level = levelAt(card, threshold), { summary } = card;
   const whole = wholePoints(card), sum = whole.reduce((all, points) => all + points, 0);
   const rows = card.reasons.map((reason, n) => [reason, whole[n]]);

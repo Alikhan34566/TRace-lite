@@ -36,6 +36,15 @@ async page => {
   ok("нет счёта: текст", /NOPE не найден/.test(await text("command-error"))); await shot("notfound");
   await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600); await shot("drop");
   ok("после команды фокус в списке", await page.evaluate(() => document.activeElement.id === "list"));
+  await page.evaluate(() => { const d = document.getElementById("dossier"); d.scrollTop = d.scrollHeight; }); await page.fill("#command-input", "acc72141"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  ok("номер в нижнем регистре, оценка видна после прокрутки", (await text("card-account")) === "ACC72141" && await page.evaluate(() => document.getElementById("dossier").scrollTop === 0));
+  await page.click("#new-file"); await page.waitForTimeout(200); await page.click("#back"); ok("«Вернуться к счетам»", (await text("card-account")) === "ACC72141" && await page.locator("#main").isVisible());
+  await page.click("#new-file"); await page.waitForTimeout(200); await page.keyboard.press("Escape"); ok("Esc вернул к счетам", await page.locator("#main").isVisible());
+  await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600);
+  const readable = () => page.evaluate(() => { const cy = document.getElementById("graph")._cyreg.cy, b = cy.nodes().renderedBoundingBox(); return cy.zoom() * parseFloat(cy.nodes()[0].style("font-size")) >= 11.9 && b.x1 > -2 && b.y1 > -2 && b.x2 < cy.width() + 2 && b.y2 < cy.height() + 2; });
+  await page.click("#show-all"); await page.waitForTimeout(300); ok("все счета: подписи от 12 px и в панели", await readable()); await shot("all");
+  await page.click("#layout"); await page.waitForTimeout(300); ok("свободный вид: подписи от 12 px и в панели", await readable()); await shot("free");
+  await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600);
   await page.keyboard.press("g"); ok("G фокус на граф", await page.evaluate(() => document.activeElement.id === "graph"));
   await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); const seen = await text("graph-cursor");
   await page.keyboard.press("Enter"); await page.waitForTimeout(400);

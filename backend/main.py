@@ -261,20 +261,26 @@ def accounts(session: Loaded, min_score: Score = 0, limit: Annotated[int, Query(
             for card in found]
 
 
+def find_account(session, name):
+    """Номер как в файле. Набрали в другом регистре: подходит, если такой счёт один."""
+    if name in session.cards:
+        return name
+    same = [account for account in session.cards if account.casefold() == name.casefold()]
+    if len(same) != 1:
+        raise LoadError("account_not_found", account=name)
+    return same[0]
+
+
 @app.get("/api/accounts/{account_id:path}")
 def account(session: Loaded, account_id: str):
     """Карточка счёта: оценка, уровень, все причины и сводка."""
-    if account_id not in session.cards:
-        raise LoadError("account_not_found", account=account_id)
-    return session.cards[account_id]
+    return session.cards[find_account(session, account_id)]
 
 
 @app.get("/api/trail")
 def account_trail(session: Loaded, account: str):
     """Граф выбранного счёта: счета с ролями и переводы с номерами шагов."""
-    if account not in session.cards:
-        raise LoadError("account_not_found", account=account)
-    return trail(session.table, session.graph, session.cards, account)
+    return trail(session.table, session.graph, session.cards, find_account(session, account))
 
 
 @app.get("/api/summary")

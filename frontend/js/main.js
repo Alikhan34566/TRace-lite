@@ -13,6 +13,9 @@ const WAIT_MS = 250; // ползунок остановился
 const state = { filter: "all", accounts: [], summary: null, startThreshold: null, card: null };
 let problem = null, again = null, opening = 0, moving = 0;
 
+/** Файл ещё на сервере: с экрана загрузки можно вернуться к счетам. */
+function allowBack(can) { $("back").hidden = !can; }
+
 function show(view) {
   const was = document.body.dataset.view;
   document.body.dataset.view = view;
@@ -38,6 +41,8 @@ async function attempt(action) {
     if (["no_file", "session_expired"].includes(error.code)) {
       problem = null;
       remember(false);
+      state.summary = null; // файла на сервере нет: возвращаться некуда
+      allowBack(false);
       drawUpload({ part: "start", error: error.code === "session_expired" ? error : null });
       show("upload");
     } else {
@@ -81,7 +86,7 @@ function openAccount(account) {
     if (mine !== opening) return; // пока ждали ответ, открыли другой счёт
     state.card = card;
     $("command-error").textContent = "";
-    markOpened(account);
+    markOpened(card.account); // номер мог быть набран в другом регистре
     drawDossier(card, state.summary.threshold);
     revealDossier(card);
     drawTrail(trail, card.reasons.length > 0);
@@ -136,7 +141,13 @@ function redraw() {
   redrawTrail();
 }
 
+function goBack() {
+  show("main");
+  $("list").focus();
+}
+
 function onKey(event) {
+  if (event.key === "Escape" && document.body.dataset.view === "upload" && !$("back").hidden && !$("upload-start").hidden) return goBack();
   if (document.body.dataset.view !== "main" || event.ctrlKey || event.altKey || event.metaKey) return;
   const field = event.target.matches("input"), button = event.target.matches("button, a, summary");
   if (event.key === "Escape") {
@@ -178,7 +189,8 @@ $("command").addEventListener("submit", (event) => {
   const account = $("command-input").value.trim();
   if (account) openAccount(account);
 });
-$("new-file").addEventListener("click", () => { drawUpload({ part: "start" }); show("upload"); });
+$("new-file").addEventListener("click", () => { allowBack(true); drawUpload({ part: "start" }); show("upload"); });
+$("back").addEventListener("click", goBack);
 for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => attempt(() => useLang(button.dataset.lang)));
 for (const button of document.querySelectorAll(".retry")) button.addEventListener("click", () => attempt(again));
 

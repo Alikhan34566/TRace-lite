@@ -7,6 +7,9 @@ import { revealTrail, stopTrail } from "./motion.js";
 
 const ROLES = ["source", "transit", "receiver", "victim", "normal"];
 const ROW = 62, COLUMN = 104; // меньше нельзя: подписи под узлами налезут друг на друга
+const TIGHT = 78; // столбцы ближе уже не ставим: подписи рядом стоящих счетов сольются
+const SIDE = 44; // от края панели до середины крайнего узла: половина подписи и запас
+const READABLE = 12; // px: мельче подписи не сжимаем, дальше граф двигают мышью
 let cy, trail, edge, onOpen;
 let hasReasons = false, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
 
@@ -31,26 +34,39 @@ function ringPlaces(ring, nodes, edges, width, height) {
 
 /** Остальные схемы: деньги идут слева направо, кто прислал — слева, кто получил — справа. */
 function flowPlaces(account, nodes, edges, width, height) {
-  const places = { [account]: { x: width / 2, y: height / 2 } };
   const senders = new Set(edges.filter((one) => one.to === account).map((one) => one.from));
-  for (const [side, group] of [[-1, nodes.filter((node) => senders.has(node.account))],
-    [1, nodes.filter((node) => node.account !== account && !senders.has(node.account))]]) {
-    const inColumn = Math.max(1, Math.floor((height - 20) / ROW)), columns = Math.ceil(group.length / inColumn);
-    const each = Math.ceil(group.length / columns), edgeX = Math.max(width / 2 - 60, COLUMN * (columns + 0.6));
+  const inColumn = Math.max(1, Math.floor((height - 20) / ROW)), columnsOf = (group) => Math.ceil(group.length / inColumn);
+  const left = nodes.filter((node) => senders.has(node.account)), right = nodes.filter((node) => node.account !== account && !senders.has(node.account));
+  // Столбцы не помещаются в свою половину: счёт сдвигается туда, где соседей меньше
+  const crowded = COLUMN * (Math.max(columnsOf(left), columnsOf(right)) + 0.6) > width / 2;
+  const step = crowded ? Math.min(COLUMN, Math.max(TIGHT, (width - 2 * SIDE) / (columnsOf(left) + columnsOf(right)))) : COLUMN;
+  const middle = crowded ? SIDE + step * columnsOf(left) : width / 2;
+  const places = { [account]: { x: middle, y: height / 2 } };
+  for (const [side, group] of [[-1, left], [1, right]]) {
+    const columns = columnsOf(group), each = Math.ceil(group.length / columns), edgeX = crowded ? step * columns : width / 2 - 60;
     group.forEach((node, n) => {
       const column = Math.floor(n / each), inThis = Math.min(each, group.length - column * each);
       const gap = Math.min(height / inThis, ROW * 1.7);
-      places[node.account] = { x: width / 2 + side * (edgeX - column * COLUMN),
+      places[node.account] = { x: middle + side * (edgeX - column * step),
         y: height / 2 + (n % each - (inThis - 1) / 2) * gap + (column % 2 ? 12 : -8) };
     });
   }
   return places;
 }
 
+/** Свободный вид шире панели: сдвигаем узлы ближе, а подписи не уменьшаем. */
+function squeeze(width, height) {
+  const nodes = cy.nodes(), top = 26, bottom = 46; // под узлом ещё подпись
+  for (const [axis, from, to] of [["x", SIDE, width - SIDE], ["y", top, height - bottom]]) {
+    const all = nodes.map((node) => node.position(axis)), low = Math.min(...all), span = Math.max(...all) - low || 1;
+    nodes.forEach((node, n) => { node.position(axis, from + (all[n] - low) / span * (to - from)); });
+  }
+}
+
 function place() {
   if (!cy || !cy.width()) return;
   const { nodes, edges } = view(), width = cy.width(), height = cy.height() - 24, ring = ringOrder(trail);
-  if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 40, nodeRepulsion: 9000, idealEdgeLength: 90 }).run();
+  if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 16, nodeRepulsion: 9000, idealEdgeLength: 90, nodeDimensionsIncludeLabels: true }).run();
   else {
     const places = ring.length ? ringPlaces(ring, nodes, edges, width, height) : flowPlaces(trail.account, nodes, edges, width, height);
     cy.nodes().positions((node) => places[node.id()]);
@@ -59,6 +75,13 @@ function place() {
   const box = cy.elements().boundingBox();
   if (free || box.x1 < 0 || box.y1 < 0 || box.x2 > cy.width() || box.y2 > cy.height()) cy.fit(undefined, 16);
   if (cy.zoom() > 1) cy.zoom(1).center();
+  const smallest = READABLE / parseFloat(css("--size-label"));
+  if (cy.zoom() >= smallest) return;
+  const close = free && cy.zoom() > smallest * 0.7; // намного больше панели: не сжимаем, граф двигают мышью
+  if (close) squeeze(cy.width() / smallest, cy.height() / smallest);
+  cy.zoom(smallest);
+  if (close) cy.pan({ x: 0, y: 0 });
+  else cy.center(cy.getElementById(trail.account));
 }
 
 const view = () => (expanded ? trail : fold(trail));

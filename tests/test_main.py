@@ -527,6 +527,13 @@ class HttpTest(unittest.TestCase):
                 self.assert_error(self.ask(path), "bad_request")
         self.assert_error(self.ask("accounts/NOBODY"), "account_not_found")
 
+    def test_account_number_in_other_case(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,Acc1,B,10\n2,2026-11-01,b,Acc1,10")
+        self.assertEqual(json.loads(self.ask("accounts/aCC1")[1])["account"], "Acc1")
+        self.assertIn("Acc1", [node["account"] for node in json.loads(self.ask("trail?account=ACC1")[1])["nodes"]])
+        for name in ("B", "b"):  # разные счета: точное совпадение важнее
+            self.assertEqual(json.loads(self.ask(f"accounts/{name}")[1])["account"], name)
+
     def test_skipped_file_does_not_run_formulas(self):
         # Excel выполняет ячейку, которая начинается с =, +, - или @. Числа при этом портить нельзя.
         rows = ["1,2026-11-01,=HYPERLINK(1),=HYPERLINK(1),5", "2,2026-11-01,@a,B,-500", "3,2026-11-01,A,B,+5+1"]
