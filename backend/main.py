@@ -2,9 +2,12 @@
 import csv
 import io
 import json
+import os
 import re
+from collections import Counter
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request, Response, UploadFile
@@ -13,7 +16,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from backend import sessions
-from backend.config import LEVEL_RED, MAX_FILE_MB, SCORE_MAX, TOP_ACCOUNTS
+from backend.config import (
+    LEVEL_RED, MAX_FILE_MB, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS, UPLOADS_PER_MINUTE,
+)
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.scoring import run_rules, score_accounts
@@ -25,11 +30,26 @@ Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
 
 app = FastAPI(title="TRACE Lite")
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
+hits = Counter()  # (минута, адрес, загрузка ли) -> сколько запросов
+
+
+def too_many(request):
+    """Считает запрос и говорит, исчерпал ли адрес лимит этой минуты."""
+    # На Render client.host — это адрес прокси. CF-Connecting-IP ставит Cloudflare, а в других местах его подделает любой.
+    address = os.environ.get("RENDER") and request.headers.get("cf-connecting-ip") or request.client.host
+    # shortcut: минуты отсчитываются по часам, на их стыке пройдёт двойной лимит; скользящее окно, если станет мешать
+    minute, uploading = int(monotonic() // 60), request.url.path == "/api/upload"
+    if hits and next(iter(hits))[0] != minute:
+        hits.clear()
+    hits[minute, address, uploading] += 1
+    return hits[minute, address, uploading] > (UPLOADS_PER_MINUTE if uploading else REQUESTS_PER_MINUTE)
 
 
 @app.middleware("http")
-async def remember_browser(request, call_next):
-    """Отдаёт браузеру id сессии. Здесь, а не в upload: при отказе в загрузке cookie тоже нужна."""
+async def guard(request, call_next):
+    """Останавливает слишком частые запросы и отдаёт браузеру id сессии. Id здесь, а не в upload: при отказе в загрузке cookie тоже нужна."""
+    if too_many(request):  # до чтения файла, чтобы лишние загрузки ничего не стоили
+        return JSONResponse({"code": "too_many_requests"}, status_code=429, headers={"Retry-After": "60"})
     response = await call_next(request)
     if session_id := getattr(request.state, "session_id", None):
         # Render принимает HTTPS сам и передаёт запрос дальше по HTTP, поэтому смотрим и на заголовок
@@ -59,7 +79,7 @@ Loaded = Annotated[Session, Depends(loaded_session)]
 
 @app.exception_handler(LoadError)
 def show_load_error(request, error):
-    return JSONResponse({"code": error.code, **error.details}, status_code=400)
+    return JSONResponse({"code": error.code, **error.details}, status_code=503 if error.code == "server_busy" else 400)
 
 
 @app.exception_handler(RequestValidationError)
@@ -86,14 +106,20 @@ def upload(file: UploadFile, request: Request):
     try:
         if file.size > MAX_FILE_MB * 1024 * 1024:
             raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
-        with upload_lock:
+        if not upload_lock.acquire(timeout=UPLOAD_WAIT_SECONDS):
+            raise LoadError("server_busy")
+        try:
             table, report, skipped_rows = load_csv(file.file.read())
             graph = build_graph(table)
             results = run_rules(table, graph)
             cards = score_accounts(table, graph, results)
             # Сначала всё считаем, потом сохраняем разом: до этого на все запросы отвечает прошлый файл целиком
             request.state.session_id = sessions.save(session_id, Session(table, graph, results, cards, skipped_rows))
+        finally:
+            upload_lock.release()
     except LoadError as error:
+        if error.code == "server_busy":  # файл не смотрели, поэтому прошлые пропущенные строки остаются
+            raise
         request.state.session_id = sessions.save_skipped(session_id, error.skipped_rows)
         raise
     return report

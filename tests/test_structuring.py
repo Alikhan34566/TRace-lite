@@ -244,5 +244,24 @@ class StructuringDemoTest(unittest.TestCase):
             self.assertLess(seconds, 10)
 
 
+class StructuringAttackTest(unittest.TestCase):
+    def test_files_built_to_be_slow(self):
+        # 8 000–24 000 строк: раньше время росло как квадрат числа строк, и 60 000 строк вешали сервер
+        start = 200 * 3 * DAY
+        shapes = {
+            "много эпизодов, получатели разные": [(k * 3 * DAY + n, "X", f"R{k}-{n}", 900_000) for k in range(4_000) for n in range(3)],
+            "много эпизодов, получатели те же": [(k * 3 * DAY + n, "X", f"R{n}", 900_000) for k in range(4_000) for n in range(3)],
+            "много мелких переводов тем же людям": [(n / 100, "X", "R0", 5_000 + n) for n in range(6_000)]
+            + [(start + k * 3 * DAY + n, "X", f"R{n}", 900_000) for k in range(2_000) for n in range(3)],
+            "всё от одного отправителя": [(n / 20_000, "X", "R", 900_000) for n in range(23_999)] + [(start, "Y", "R", 900_000)],
+        }
+        for name, rows in shapes.items():
+            table = transfers(*rows)
+            began = time.perf_counter()
+            find_structuring(table)
+            with self.subTest(name):
+                self.assertLess(time.perf_counter() - began, 3)
+
+
 if __name__ == "__main__":
     unittest.main()

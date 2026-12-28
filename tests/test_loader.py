@@ -99,11 +99,11 @@ class LoadCsvTest(unittest.TestCase):
         self.assertEqual(table.amount_kzt.tolist(), [1e12, 1e12])
 
     def test_too_many_rows(self):
-        rows = [f"{n},2026-11-01,A,B,1," for n in range(100_001)]
-        self.assert_rejected(csv_bytes(*rows), "too_many_rows", max_rows=100_000)
+        rows = [f"{n},2026-11-01,A,B,1," for n in range(50_001)]
+        self.assert_rejected(csv_bytes(*rows), "too_many_rows", max_rows=50_000)
         # Служебная строка sep= и заголовок в предел не входят
         _, report, _ = load_csv(b"sep=,\n" + csv_bytes(*rows[:-1]))
-        self.assertEqual(report["accepted"], 100_000)
+        self.assertEqual(report["accepted"], 50_000)
 
     def test_too_many_columns(self):
         extra = "," * 44  # вместе с шестью обычными 50
@@ -201,7 +201,8 @@ class TextsTest(unittest.TestCase):
         errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken",
                   "too_many_rows", "too_many_columns", "line_too_long",
                   "no_file", "bad_request", "account_not_found",
-                  "not_found", "internal_error", "session_expired"}
+                  "not_found", "internal_error", "session_expired",
+                  "too_many_requests", "server_busy"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)

@@ -251,13 +251,16 @@ class HttpTest(unittest.TestCase):
 
     def setUp(self):
         self.browser = build_opener(HTTPCookieProcessor())  # у каждого браузера свои cookie
+        main.hits.clear()  # иначе загрузки прошлых тестов съели бы лимит
 
-    def ask(self, path, text=None, field="file", browser=None, cookie=None):
+    def ask(self, path, text=None, field="file", browser=None, cookie=None, address=None):
         body = None if text is None else (
             f'--X\r\nContent-Disposition: form-data; name="{field}"; filename="a.csv"\r\n\r\n{text}\r\n--X--\r\n').encode()
         headers = {"Content-Type": "multipart/form-data; boundary=X"} if body else {}
         if cookie:
             headers["Cookie"] = cookie
+        if address:
+            headers["CF-Connecting-IP"] = address
         try:
             with (browser or self.browser).open(Request(self.url + path, body, headers), timeout=10) as response:
                 return response.status, response.read()
@@ -307,6 +310,37 @@ class HttpTest(unittest.TestCase):
         text = "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10"
         self.ask("upload", text, browser=build_opener(), cookie="trace_session=made-up")
         self.assert_error(self.ask("accounts", browser=build_opener(), cookie="trace_session=made-up"), "session_expired")
+
+    def test_uploads_from_one_address_are_limited(self):
+        text = "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10"
+        with mock.patch("backend.main.monotonic", return_value=0) as now:
+            self.assertEqual([self.ask("upload", text)[0] for _ in range(10)], [200] * 10)
+            status, body = self.ask("upload", text, browser=build_opener())  # новый браузер лимит не обходит
+            self.assertEqual((status, json.loads(body)), (429, {"code": "too_many_requests"}))
+            self.assertEqual(self.ask("accounts")[0], 200)  # смотреть уже загруженное можно
+            now.return_value = 60
+            self.assertEqual(self.ask("upload", text)[0], 200)
+
+    def test_other_requests_are_limited_too(self):
+        with mock.patch("backend.main.monotonic", return_value=0), mock.patch("backend.main.REQUESTS_PER_MINUTE", 3):
+            self.assertEqual([self.ask("summary")[0] for _ in range(4)], [400, 400, 400, 429])
+
+    def test_address_header_is_trusted_only_on_render(self):
+        with mock.patch("backend.main.monotonic", return_value=0), mock.patch("backend.main.REQUESTS_PER_MINUTE", 1):
+            # Без Render заголовок может прислать кто угодно, и каждый запрос выглядел бы новым посетителем
+            self.assertEqual([self.ask("summary", address=ip)[0] for ip in ("1.1.1.1", "2.2.2.2")], [400, 429])
+            main.hits.clear()
+            with mock.patch.dict("os.environ", RENDER="true"):
+                self.assertEqual([self.ask("summary", address=ip)[0] for ip in ("1.1.1.1", "2.2.2.2", "1.1.1.1")], [400, 400, 429])
+
+    def test_busy_server_refuses_instead_of_waiting(self):
+        header = "tx_id,timestamp,from_account,to_account,amount"
+        self.ask("upload", "\n".join([header, *(f"{n},2026-11-01,A,B,10" for n in range(9)), "bad,2026-11-01,A,A,10"]))
+        before = [self.ask(path) for path in ("skipped", "accounts")]
+        with main.upload_lock, mock.patch("backend.main.UPLOAD_WAIT_SECONDS", 0.05):
+            status, body = self.ask("upload", f"{header}\n1,2026-11-01,C,D,10")
+        self.assertEqual((status, json.loads(body)), (503, {"code": "server_busy"}))
+        self.assertEqual([self.ask(path) for path in ("skipped", "accounts")], before)
 
     def test_cookie_is_hidden_from_scripts(self):
         body = b'--X\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n' \

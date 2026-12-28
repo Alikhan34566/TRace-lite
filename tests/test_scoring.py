@@ -212,7 +212,7 @@ class ScoringDemoTest(unittest.TestCase):
         header, *lines = text.splitlines()
         copies = [",".join([f"{c[0]}-{n}", c[1], f"{c[2]}-{n}", f"{c[3]}-{n}", *c[4:]])
                   for n in range(5) for c in (line.split(",") for line in lines)]
-        for count in (len(lines), 50_000, 100_000):
+        for count in (len(lines), 50_000):  # больше 50 000 строк не принимаем
             data = "\n".join([header, *copies[:count]]).encode()
             began = time.perf_counter()
             table, *_ = load_csv(data)
@@ -220,7 +220,7 @@ class ScoringDemoTest(unittest.TestCase):
             score_accounts(table, graph, run_rules(table, graph))
             seconds = time.perf_counter() - began
             print(f"\nполный прогон, {count} строк: {seconds:.2f} с")
-            self.assertLess(seconds, 10 if count <= 50_000 else 20)
+            self.assertLess(seconds, 10)
 
 
 if __name__ == "__main__":

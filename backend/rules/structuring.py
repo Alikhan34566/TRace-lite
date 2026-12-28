@@ -1,5 +1,6 @@
 """Дробление: крупную сумму делят на несколько переводов чуть ниже порога контроля."""
-from collections import defaultdict
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
 
 import numpy as np
 
@@ -17,14 +18,41 @@ def payments(transfers):
     return list(zip(transfers["tx_id"], transfers["to_account"], days.tolist(), transfers["amount_kzt"].tolist()))
 
 
+def similar(kzt, other):
+    return abs(kzt - other) <= FAN_REGULAR_TOLERANCE * max(kzt, other)
+
+
+class Paid:
+    """Все выплаты счёта, разложенные для быстрого поиска: перебор всех на каждый эпизод вешал сервер."""
+
+    def __init__(self, transfers):
+        self.by_day = defaultdict(list)  # день -> кому платили крупно
+        self.by_receiver = defaultdict(list)  # получатель -> (день, номер, сумма) по времени
+        for tx_id, receiver, day, kzt in payments(transfers):
+            if kzt >= STRUCT_PAYDAY_MIN_KZT:
+                self.by_day[day].append(receiver)
+            self.by_receiver[receiver].append((day, tx_id, kzt))
+        self.sizes = {receiver: sorted(kzt for *_, kzt in own) for receiver, own in self.by_receiver.items()}
+
+    def is_regular(self, tx_id, receiver, day, kzt):
+        """Похожую сумму этому человеку платили ещё, но не ближе STRUCT_PAYROLL_MIN_GAP_DAYS дней."""
+        sizes = self.sizes[receiver]
+        n = bisect_left(sizes, kzt)  # здесь сама выплата, самые похожие суммы стоят рядом с ней
+        if not any(similar(kzt, other) for other in sizes[max(n - 1, 0):n] + sizes[n + 1:n + 2]):
+            return False
+        own, date = self.by_receiver[receiver], lambda payment: payment[0]
+        near = own[bisect_right(own, day - STRUCT_PAYROLL_MIN_GAP_DAYS, key=date):
+                   bisect_left(own, day + STRUCT_PAYROLL_MIN_GAP_DAYS, key=date)]
+        return not any(other_id != tx_id and similar(kzt, other) for _, other_id, other in near)
+
+
 def is_payday(window, paid):
     """В те же дни платили и многим другим, а суммы разные: чуть ниже порога меньше половины переводов.
 
     Так видно зарплату, даже если она в файле одна. Мелкие покупки не считаем: ими легко прикрыть схему.
     """
     days = {day for _, _, day, _ in payments(window)}
-    receivers = [receiver for own in paid.values() for _, receiver, day, kzt in own
-                 if day in days and kzt >= STRUCT_PAYDAY_MIN_KZT]
+    receivers = [receiver for day in days for receiver in paid.by_day.get(day, ())]
     return 2 * len(window) < len(receivers) and len(set(receivers)) >= FAN_REGULAR_SHARE * len(receivers)
 
 
@@ -34,12 +62,22 @@ def is_payroll(window, paid):
         return False
     if is_payday(window, paid):
         return True
-    regular = 0
-    for tx_id, receiver, day, kzt in payments(window):
-        gaps = [abs(day - other_day) for other_id, _, other_day, other in paid[receiver]
-                if other_id != tx_id and abs(kzt - other) <= FAN_REGULAR_TOLERANCE * max(kzt, other)]
-        regular += bool(gaps) and min(gaps) >= STRUCT_PAYROLL_MIN_GAP_DAYS
+    regular = sum(paid.is_regular(*payment) for payment in payments(window))
     return regular >= FAN_REGULAR_SHARE * len(window)
+
+
+def distinct_senders(transfers, ends):
+    """Сколько разных отправителей в каждом окне. Один проход: окна сдвигаются только вперёд."""
+    senders, inside, end, counts = transfers["from_account"].tolist(), Counter(), 0, []
+    for start, until in enumerate(ends.tolist()):
+        while end < until:
+            inside[senders[end]] += 1
+            end += 1
+        counts.append(len(inside))
+        inside[senders[start]] -= 1
+        if not inside[senders[start]]:
+            del inside[senders[start]]
+    return np.array(counts)
 
 
 def find_episodes(transfers, min_senders, all_sent=None):
@@ -47,8 +85,6 @@ def find_episodes(transfers, min_senders, all_sent=None):
 
     Сначала больше переводов, затем всё в один день, затем большая сумма. Окна с зарплатой пропускаем.
     """
-    if transfers["from_account"].nunique() < min_senders:
-        return []  # иначе у пары счетов с тысячами переводов перебрали бы все окна зря
     times = transfers["timestamp"].to_numpy()
     starts = np.arange(len(times))
     ends = times.searchsorted(times + np.timedelta64(STRUCT_WINDOW_DAYS, "D"))
@@ -57,17 +93,14 @@ def find_episodes(transfers, min_senders, all_sent=None):
     sums = total[ends] - total[starts]
     dates = times.astype("datetime64[D]")
     one_day = dates[ends - 1] == dates
-    fits = np.flatnonzero((counts >= STRUCT_MIN_COUNT) & (sums > STRUCT_THRESHOLD_KZT))
+    fits = np.flatnonzero((counts >= STRUCT_MIN_COUNT) & (sums > STRUCT_THRESHOLD_KZT)
+                          & (distinct_senders(transfers, ends) >= min_senders))
     taken, episodes = np.zeros(len(times), bool), []
-    paid = defaultdict(list)
-    for payment in payments(all_sent) if all_sent is not None and len(fits) else ():
-        paid[payment[1]].append(payment)
+    paid = Paid(all_sent) if all_sent is not None and len(fits) else None
     for n in sorted(fits, key=lambda n: (counts[n], one_day[n], sums[n]), reverse=True):
         if taken[n:ends[n]].any():
             continue
         window = transfers.iloc[n:ends[n]]
-        if window["from_account"].nunique() < min_senders:
-            continue
         taken[n:ends[n]] = True
         if all_sent is None or not is_payroll(window, paid):
             episodes.append(window)
