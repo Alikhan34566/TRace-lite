@@ -8,7 +8,9 @@ MONEY_TOLERANCE = 0.02  # округлённая сумма не дальше э
 MONEY_FROM = 1000  # такое число без единицы измерения считаем суммой: «от 824 000 до 977 000 ₸»
 
 # Корни, а не слова целиком: так ловятся все падежи
-FORBIDDEN = re.compile(r"мошен|соучаст|преступ|винов|\bвин(?:а|ы|е|у|ой)\b|блокир|алаяқ|қылмыс|кінә|сыбайлас|бұғатта")
+FORBIDDEN = re.compile(r"мошен|соучаст|преступ|винов|\bвин(?:а|ы|е|у|ой)\b|блокир|отмыв|отмыт|украл|украд|краж|незаконн|обнал|террор|полици"
+                       r"|замор[оа]|\bчист(?:ый|ая|ое|ого|ым|ой|о|а)?\b|\bне (?:нужн|треб)"
+                       r"|алая[қғ]|қылмыс|кінә|сыбайлас|бұғатта|ұрла|ұрлы|жылыстат|тоқтат|\bтаза\b|қажеті жоқ")
 
 UNIT = (r"(?:\s*(?P<percent>%|процент|пайыз)|\s*(?P<hours>ч\b|час|сағ)|\s*(?P<days>дн[еяйи]|день|күн)"
         r"|\s*(?P<count>человек|люд|отправит|получат|счет|перевод|адам|жіберуш|алушы|шот|аударым)|(?:\s*(?P<scale>млрд|миллиард|млн|миллион|тыс|мың)[а-яәғқңөұүһі]*\.?)?"
@@ -35,6 +37,7 @@ SHARES = re.compile(r"\b(?:половин\w*|вполовину|вдвое|вт�
 # Где кольцо началось и закончилось. По-русски счёт стоит после глагола, по-казахски перед ним
 RU_ENDS = re.compile(r"заверш|законч|верну|возвра|начал(?:ся|ось|ась|ись)|начина")
 KZ_ENDS = re.compile(r"бастал|аяқтал|оралд|қайтып")
+RING = re.compile(r"кольц|\bкруг(?:а|у|ом|е)?\b|тұйық")
 NEAR = 60  # знаков от глагола до счёта
 
 KZ_LETTERS = set("әғқңөұүһі")
@@ -87,7 +90,7 @@ def known(facts):
             if kind not in ("percent", "kzt"):  # «отправителей: 25»: слова после числа нет, подойдёт любой вид
                 numbers["other"].append(value)
 
-    walk("", {key: facts.get(key, []) for key in ("reasons", "position", "steps", "links", "role_counts")})
+    walk("", {key: facts.get(key, []) for key in ("reasons", "position", "steps", "links")})
     walk("steps", len(facts["steps"]))
     return numbers, dates, accounts
 
@@ -182,6 +185,8 @@ def problem(text, facts, lang):
         return "length"
     if not right_language(rest, lang):
         return "language"
+    if "position" not in facts and RING.search(low):
+        return "wrong scheme"
     if "position" in facts and wrong_ring_end(text, facts["position"]["start"], names, lang):
         return "wrong ring end"
     if facts["account"] not in text:
