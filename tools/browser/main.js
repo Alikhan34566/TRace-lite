@@ -1,0 +1,78 @@
+async page => {
+  const out = [], errors = [];
+  page.on("console", m => { if (["error", "warning"].includes(m.type())) errors.push(m.text()); });
+  page.on("pageerror", e => errors.push("page: " + e.message));
+  const size = page.viewportSize(), shot = n => page.screenshot({ path: `shots/${n}-${size.width}.png` });
+  const ok = (name, value) => out.push((value ? "ok   " : "FAIL ") + name);
+  const text = id => page.locator("#" + id).innerText();
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight);
+  await page.goto("BASE"); await page.waitForSelector("[data-view=upload]");
+  await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(300);
+  await shot("upload"); ok("загрузка помещается", await fits());
+  await page.route("**/api/upload", async r => { await new Promise(d => setTimeout(d, 900)); await r.continue(); }); await page.click("#demo"); await page.waitForTimeout(600);
+  ok("«Проверяем N строк»", /20.793 строки/i.test(await text("checking"))); await shot("wait");
+  await page.click("#open-accounts"); await page.waitForSelector("[data-view=main]");
+  await shot("empty"); ok("главный помещается", await fits());
+  await page.keyboard.press("Enter"); await page.waitForSelector("#dossier:not([hidden])"); await page.waitForTimeout(600);
+  await shot("ring"); ok("Enter открыл первый", (await text("card-account")) === "ACC72141");
+  const sums = await page.locator(".points").allInnerTexts(); ok("баллы " + sums.join(" ") + " = 94", sums.reduce((a, b) => a + Number(b), 0) === 94);
+  const crossed = () => page.evaluate(() => {
+    const cy = document.getElementById("graph")._cyreg.cy, bad = [];
+    for (const n of cy.nodes()) { const b = n.boundingBox({ includeNodes: false, includeOutlines: false, includeOverlays: false });
+      for (const e of cy.edges()) { const p = e.sourceEndpoint(), q = e.targetEndpoint();
+        for (let k = 0; k <= 60; k++) { const x = p.x + (q.x - p.x) * k / 60, y = p.y + (q.y - p.y) * k / 60;
+          if (x > b.x1 + 3 && x < b.x2 - 3 && y > b.y1 + 3 && y < b.y2 - 3) { bad.push(n.id() + "/" + e.data("source")); break; } } } }
+    return bad; });
+  const reds = () => page.evaluate(() => document.getElementById("graph")._cyreg.cy.nodes(".red").length);
+  await page.locator("#threshold").fill("90"); await page.waitForTimeout(600);
+  await page.click("#reset"); await page.waitForTimeout(200); await page.focus("#list");
+  const teal = await page.evaluate(() => { const c = "rgb(63, 208, 201)"; return [...document.querySelectorAll("body *")].filter(n => n.checkVisibility()).filter(n => { const s = getComputedStyle(n);
+    return s.color === c || s.backgroundColor === c || s.accentColor === c || ["Left", "Top", "Bottom", "Right"].some(d => parseFloat(s["border" + d + "Width"]) && s["border" + d + "Color"] === c); }).map(n => n.tagName + "." + n.getAttribute("aria-selected")); });
+  ok("бирюзы нет " + teal, !teal.length);
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  ok("↓ и Enter", (await text("card-account")) === "ACC29257");
+  await page.keyboard.press("/"); ok("/ командная строка", await page.evaluate(() => document.activeElement.id === "command-input"));
+  await page.keyboard.type("NOPE"); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  ok("нет счёта: текст", /NOPE не найден/.test(await text("command-error"))); await shot("notfound");
+  await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600); await shot("drop");
+  ok("после команды фокус в списке", await page.evaluate(() => document.activeElement.id === "list"));
+  await page.keyboard.press("g"); ok("G фокус на граф", await page.evaluate(() => document.activeElement.id === "graph"));
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); const seen = await text("graph-cursor");
+  await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  ok("узел с клавиатуры открыл " + seen, seen.startsWith(await text("card-account")));
+  await page.keyboard.press("Escape"); ok("Esc закрыл счёт", await page.locator("#dossier").isHidden());
+  await page.fill("#command-input", "ACC28017"); await page.keyboard.press("Enter"); await page.waitForTimeout(500);
+  const box = await page.locator("#graph").boundingBox();
+  const mid = await page.evaluate(() => document.getElementById("graph")._cyreg.cy.edges()[0].renderedMidpoint());
+  await page.mouse.click(box.x + mid.x, box.y + mid.y); await page.waitForTimeout(200);
+  ok("клик по стрелке: 9 переводов", (await page.locator("#transfers-rows tr").count()) === 9); await shot("transfers");
+  await page.click("#filter"); await page.waitForTimeout(100); await page.locator("#roles input").nth(1).click();
+  ok("фильтр: " + await text("trail-count"), (await text("trail-count")).startsWith("1 счёт")); 
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  const slide = async v => { await page.locator("#threshold").fill(String(v)); await page.waitForTimeout(600); return (await page.locator("#tiles b").allInnerTexts()).join("/"); };
+  for (const [v, want] of [[80, "3/6"], [30, "9/0"], [100, "0/9"]]) { const got = await slide(v); ok(`порог ${v}: ${got}`, got.endsWith(want)); }
+  await page.click("[data-filter=red]"); ok("нет красных: сообщение", /красных счетов нет/.test(await text("list-note"))); await shot("noreds");
+  await page.click("#reset"); await page.waitForTimeout(200); await page.click("[data-filter=all]");
+  ok("в списке 500 счетов", (await page.locator("#list li").count()) === 500 && /500 из 1.107/.test(await text("list-more")));
+  ok("нет undefined", !/undefined|null|NaN|\{|ui\/|short\//.test(await page.locator("body").innerText()));
+  await page.click("[data-lang=kz]"); await page.waitForTimeout(300); await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600);
+  await shot("kz"); ok("kz помещается", await fits()); ok("kz без пропусков", !/undefined|ui\//.test(await page.locator("body").innerText()));
+  const contrast = await page.evaluate(() => {
+    const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => { const [r, g, b] = c.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const worst = {}; let small = 99;
+    for (const node of document.querySelectorAll("body *")) {
+      if (!node.checkVisibility() || node.closest("svg,canvas,:disabled") || ![...node.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+      const layers = []; for (let up = node; up; up = up.parentElement) { const c = rgb(getComputedStyle(up).backgroundColor); if (c.length === 3 || c[3] > 0) { layers.push(c); if (c.length === 3 || c[3] === 1) break; } }
+      let bg = layers.length ? layers.pop().slice(0, 3) : [255, 0, 255]; while (layers.length) { const c = layers.pop(), k = c[3] ?? 1; bg = bg.map((v, i) => v * (1 - k) + c[i] * k); } bg = bg.map(Math.round);
+      const s = getComputedStyle(node), a = lum(rgb(s.color)), b = lum(bg), k = `${s.color} на ${bg.join(",")}`;
+      worst[k] = Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10; small = Math.min(small, parseFloat(s.fontSize));
+    }
+    return { worst, small };
+  });
+  ok("самый мелкий шрифт " + contrast.small, contrast.small >= 12); ok("контраст ≥ 4.5", Object.values(contrast.worst).every(v => v >= 4.5));
+  await page.click("[data-lang=ru]"); await page.waitForTimeout(200);
+  await page.reload(); await page.waitForSelector("[data-view=main]"); ok("после перезагрузки файл на месте", true); ok("консоль: только 400 на несуществующий счёт, " + errors.length, errors.length === 2 && errors.every(e => /status of 400/.test(e)));
+  await page.route("**/api/summary*", r => r.abort()); await page.reload(); await page.waitForSelector("[data-view=problem]"); await shot("error");
+  await page.unroute("**/api/summary*"); await page.click("#problem .retry"); await page.waitForSelector("[data-view=main]"); ok("«Повторить» сработало", true);
+  return out.join("\n") + "\n" + JSON.stringify(contrast.worst, null, 1);
+}
