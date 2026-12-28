@@ -15,4 +15,3 @@ export function pair(name, value) {
 }
 
 export const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-export const calm = matchMedia("(prefers-reduced-motion: reduce)");

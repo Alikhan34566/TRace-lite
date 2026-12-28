@@ -3,6 +3,7 @@ import { $, css, el } from "./dom.js";
 import { fold, ringOrder } from "./fold.js";
 import { dateText, money, shortName } from "./format.js";
 import { plural, t } from "./i18n.js";
+import { revealTrail, stopTrail } from "./motion.js";
 
 const ROLES = ["source", "transit", "receiver", "victim", "normal"];
 const ROW = 62, COLUMN = 104; // меньше нельзя: подписи под узлами налезут друг на друга
@@ -70,17 +71,17 @@ function style() {
       "text-background-color": css("--bg"), "text-background-opacity": 0.85, "text-background-padding": 1, "overlay-opacity": 0 } },
     { selector: "node[?group]", style: { "border-width": 2, "border-style": "dashed", "border-color": css("--text"), color: css("--label") } },
     { selector: "node.opened", style: { width: 42, height: 42, "background-width": 24, "background-height": 24,
-      "outline-width": 3, "outline-offset": 4, "outline-color": css("--accent"), "font-weight": 500 } },
-    { selector: "node.cursor", style: { "outline-width": 2, "outline-offset": 3, "outline-color": css("--text") } },
-    { selector: "edge", style: { width: 1.5, "line-style": "dashed", "line-dash-pattern": [5, 5], "line-color": css("--line-strong"),
-      "target-arrow-color": css("--line-strong"), "target-arrow-shape": "triangle", "arrow-scale": 0.9, "curve-style": "bezier",
+      "outline-width": 3, "outline-offset": 4, "outline-color": css("--text"), "font-weight": 500 } },
+    { selector: "node.cursor", style: { "outline-width": 2, "outline-offset": 3, "outline-style": "dashed", "outline-color": css("--text") } },
+    { selector: "edge", style: { width: 1.5, "line-style": "dashed", "line-dash-pattern": [5, 5], "line-color": css("--edge"),
+      "target-arrow-color": css("--edge"), "target-arrow-shape": "triangle", "arrow-scale": 0.9, "curve-style": "bezier",
       "source-distance-from-node": 6, "target-distance-from-node": 6, "overlay-opacity": 0 } },
     { selector: "edge[?step]", style: { ...text, width: 2, "line-color": css("--label"), "target-arrow-color": css("--label"),
       label: "data(step)", color: css("--bg"), "font-weight": 500, "text-background-color": css("--text"), "text-background-opacity": 1,
       "text-background-shape": "roundrectangle", "text-background-padding": 4 } },
     // Много отправителей к одному счёту: цифра у отправителя, иначе посередине они налезают друг на друга
     { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
-    { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--accent"), "target-arrow-color": css("--accent") } },
+    { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
   ];
 }
 
@@ -116,6 +117,7 @@ function filterRoles() {
 }
 
 function draw() {
+  stopTrail();
   cy?.destroy();
   at = -1;
   const { nodes, edges } = view();
@@ -199,7 +201,9 @@ export function drawTrail(next, scored = false) {
   hasReasons = scored;
   expanded = free = false;
   hiddenRoles = new Set();
-  if (trail) draw();
+  if (!trail) return;
+  draw();
+  revealTrail(cy);
 }
 
 /** Сменился язык: граф остаётся как был, меняются подписи. */

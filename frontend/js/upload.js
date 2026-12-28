@@ -1,6 +1,7 @@
 /** Экран загрузки: выбор файла, ожидание, итог или ошибка. */
 import { ApiError, getDemo, sendFile } from "./api.js";
 import { $, pair } from "./dom.js";
+import { runField } from "./field.js";
 import { number } from "./format.js";
 import { lang, plural, t } from "./i18n.js";
 import { remember } from "./memory.js";
@@ -14,6 +15,7 @@ export function errorText({ code, details }) {
 }
 
 export function drawUpload(next = shown) {
+  if (next.part !== shown.part) runField(next.part === "wait");
   shown = next;
   const { part, rows, report, error } = shown;
   $("upload-start").hidden = part !== "start";

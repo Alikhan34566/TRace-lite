@@ -1,12 +1,12 @@
 /** Состояние экрана, клавиши и связь панелей между собой. */
 import { ApiError, getAccount, getAccounts, getSummary, getTrail } from "./api.js";
 import { $ } from "./dom.js";
-import { startDots, stopDots } from "./dots.js";
 import { drawDossier } from "./dossier.js";
 import { closeRoles, closeTransfers, drawTrail, redrawTrail, setUpGraph } from "./graph.js";
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
+import { decode, revealDossier, rollTiles, wipe } from "./motion.js";
 import { drawUpload, errorText, setUpUpload } from "./upload.js";
 
 const WAIT_MS = 250; // ползунок остановился
@@ -14,9 +14,10 @@ const state = { filter: "all", accounts: [], summary: null, startThreshold: null
 let problem = null, again = null, opening = 0, moving = 0;
 
 function show(view) {
+  const was = document.body.dataset.view;
+  if (was === "upload" && view === "main" || was === "main" && view === "upload") wipe();
+  if (was === "start" && view === "upload") decode($("upload-heading"));
   document.body.dataset.view = view;
-  if (view === "upload") startDots();
-  else stopDots();
 }
 
 function drawProblem() {
@@ -82,6 +83,7 @@ function openAccount(account) {
     $("command-error").textContent = "";
     markOpened(account);
     drawDossier(card, state.summary.threshold);
+    revealDossier(card);
     drawTrail(trail, card.reasons.length > 0);
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
   });
@@ -103,7 +105,7 @@ function setThreshold(value, wait = WAIT_MS) {
     const asked = Number(value), summary = await getSummary(asked);
     if (asked !== Number($("threshold").value)) return; // ползунок уже уехал дальше
     state.summary = summary;
-    drawList(listData());
+    rollTiles(() => drawList(listData()));
     drawDossier(state.card, summary.threshold);
   }), wait);
 }
@@ -159,7 +161,6 @@ function onKey(event) {
 setUpUpload(() => attempt(openMain));
 setUpGraph(openAccount);
 addEventListener("keydown", onKey);
-addEventListener("resize", () => { if (document.body.dataset.view === "upload") startDots(); });
 $("list").addEventListener("click", ({ target }) => {
   const row = target.closest("li");
   if (row) openAccount(row.dataset.account);

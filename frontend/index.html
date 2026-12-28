@@ -8,11 +8,12 @@
   <link rel="stylesheet" href="static/styles/tokens.css">
   <link rel="stylesheet" href="static/styles/app.css">
   <script src="static/vendor/cytoscape.min.js" defer></script>
+  <script src="static/vendor/gsap.min.js" defer></script>
   <script src="static/js/main.js" type="module"></script>
 </head>
 <body data-view="start">
   <header class="topbar">
-    <strong class="brand">TRACE Lite</strong>
+    <p class="brand"><b>TRACE</b>Lite</p>
     <form id="command" class="command" autocomplete="off">
       <span aria-hidden="true">/</span>
       <input id="command-input" type="text" maxlength="40" spellcheck="false"
@@ -27,11 +28,11 @@
   </header>
 
   <section class="upload" id="upload">
-    <canvas id="dots" aria-hidden="true"></canvas>
+    <canvas id="field" aria-hidden="true"></canvas>
     <div class="upload-box">
       <p class="caption" data-i18n="ui/upload_caption"></p>
       <div id="upload-start">
-        <h1 data-i18n="ui/upload_heading"></h1>
+        <h1 id="upload-heading" data-i18n="ui/upload_heading"></h1>
         <p class="lead" data-i18n="ui/upload_lead"></p>
         <input type="file" id="file" accept=".csv,text/csv" hidden>
         <button type="button" id="choose" class="dropzone"><span data-i18n="ui/drop_before"></span><span data-i18n="ui/drop_choose"></span></button>
@@ -82,7 +83,7 @@
     </div>
 
     <section class="panel list-panel" aria-labelledby="h-list">
-      <h2 id="h-list"><b>1</b> <span data-i18n="ui/accounts"></span></h2>
+      <h2 id="h-list"><b>1</b><span data-i18n="ui/accounts"></span></h2>
       <div class="tiles" id="tiles">
         <button type="button" data-filter="all"><span data-i18n="ui/all"></span><b></b></button>
         <button type="button" data-filter="red"><span data-i18n="ui/reds"></span><b></b></button>
@@ -100,7 +101,7 @@
     </section>
 
     <section class="panel trail-panel" aria-labelledby="h-trail">
-      <h2 id="h-trail"><b>2</b> <span data-i18n="ui/trail"></span></h2>
+      <h2 id="h-trail"><b>2</b><span data-i18n="ui/trail"></span></h2>
       <div class="empty" id="trail-empty">
         <h3 data-i18n="ui/choose_account"></h3>
         <p data-i18n="ui/choose_trail"></p>
@@ -142,7 +143,7 @@
     </section>
 
     <section class="panel dossier-panel" aria-labelledby="h-dossier">
-      <h2 id="h-dossier"><b>3</b> <span data-i18n="ui/dossier"></span></h2>
+      <h2 id="h-dossier"><b>3</b><span data-i18n="ui/dossier"></span></h2>
       <div class="empty" id="dossier-empty">
         <h3 data-i18n="ui/choose_account"></h3>
         <p data-i18n="ui/choose_dossier"></p>
@@ -182,5 +183,6 @@
     <span><kbd>G</kbd> <span data-i18n="ui/key_graph"></span></span>
     <span><kbd>Esc</kbd> <span data-i18n="ui/key_close"></span></span>
   </footer>
+  <canvas id="wipe" class="wipe" aria-hidden="true" hidden></canvas>
 </body>
 </html>
