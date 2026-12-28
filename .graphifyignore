@@ -1,0 +1,12 @@
+# Старые копии фронтенда: дали бы дубли каждой функции
+versions/
+# Чужие библиотеки и временные файлы
+frontend/vendor/
+tests/tmp/
+docs/docs ref/
+# Геометрия 3D-моделей, иконки, шрифты: искать там нечего
+frontend/models/
+frontend/icons/
+frontend/fonts/
+tests/js/cards.json
+graphify-out/
