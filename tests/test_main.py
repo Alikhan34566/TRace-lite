@@ -464,6 +464,39 @@ class HttpTest(unittest.TestCase):
                 # Страница /docs берёт скрипты с чужого сайта, строгие правила её сломали бы
                 self.assertEqual("default-src 'self'" in (headers["Content-Security-Policy"] or ""), path != "docs")
 
+    def test_page_and_its_files(self):
+        root = "http://" + self.url.split("/")[2]
+        for path, kind in (("/", "text/html"), ("/static/i18n/ru.json", "application/json"),
+                           ("/static/js/main.js", "text/javascript"), ("/static/fonts/IBMPlexMono-400-cyrillic-ext.woff2", "font/woff2")):
+            with self.subTest(path=path), build_opener().open(root + path, timeout=10) as response:
+                self.assertEqual(response.headers.get_content_type(), kind)
+                self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
+        with mock.patch.object(self, "url", root):  # код сервера и данные через /static не достать
+            for path in ("/static/%2e%2e/backend/config.py", "/static/nothing.js"):
+                self.assertEqual(self.ask(path)[0], 404)
+
+    def test_trail_of_own_file_only(self):
+        header, other = "tx_id,timestamp,from_account,to_account,amount", build_opener(HTTPCookieProcessor())
+        self.assert_error(self.ask("trail?account=A"), "no_file")
+        self.ask("upload", f"{header}\n1,2026-11-01,A,B,10")
+        self.ask("upload", f"{header}\n1,2026-11-01,C,D,10", browser=other)
+        status, body = self.ask("trail?account=A")
+        self.assertEqual((status, [node["account"] for node in json.loads(body)["nodes"]]), (200, ["A", "B"]))
+        self.assert_error(self.ask("trail?account=C"), "account_not_found")
+        self.assert_error(self.ask("trail"), "bad_request")
+
+    def test_demo_file(self):
+        with mock.patch.object(self, "url", self.url.removesuffix("api/")):
+            status, body = self.ask("demo.csv")
+        self.assertEqual((status, body), (200, (main.FRONTEND.parent / "data" / "demo.csv").read_bytes()))
+
+    def test_texts_exist_in_both_languages(self):
+        def keys(texts, start=""):
+            return {name for key, value in texts.items()
+                    for name in (keys(value, f"{start}{key}/") if isinstance(value, dict) else [start + key])}
+        ru, kz = (keys(json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))) for lang in ("ru", "kz"))
+        self.assertEqual(ru ^ kz, set())
+
     def test_only_one_api_page_is_open(self):
         with mock.patch.object(self, "url", self.url.removesuffix("api/")):
             self.assertEqual([self.ask(path)[0] for path in ("docs", "redoc")], [200, 404])

@@ -3,6 +3,7 @@ import asyncio
 import csv
 import io
 import json
+import mimetypes
 import os
 import re
 from collections import Counter
@@ -14,7 +15,8 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
@@ -28,8 +30,10 @@ from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.scoring import run_rules, score_accounts
 from backend.sessions import Session
+from backend.trail import trail
 
-I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+I18N = FRONTEND / "i18n"
 COOKIE = "trace_session"
 NO_ROOM = ("server_busy", "storage_full")  # виноват не файл: прошлые данные посетителя остаются как были
 Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
@@ -41,6 +45,10 @@ PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'sel
 
 # На открытом сервере /docs нет: она берёт скрипты с чужого сайта
 app = FastAPI(title="TRACE Lite", redoc_url=None, openapi_url=None if os.environ.get("RENDER") else "/openapi.json")
+# Windows берёт типы из реестра, там они бывают другими, а с nosniff браузер такой скрипт не запустит
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("font/woff2", ".woff2")
+app.mount("/static", StaticFiles(directory=FRONTEND))
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
 upload_slots = BoundedSemaphore(UPLOADS_AT_ONCE)
 hits = Counter()  # (минута, адрес, загрузка ли) -> сколько запросов
@@ -179,6 +187,17 @@ def upload_turn():
         upload_slots.release()
 
 
+@app.get("/", include_in_schema=False)
+def page():
+    return FileResponse(FRONTEND / "index.html")
+
+
+@app.get("/demo.csv")
+def demo():
+    """Синтетический файл для показа и как пример формата."""
+    return FileResponse(FRONTEND.parent / "data" / "demo.csv", media_type="text/csv", filename="demo.csv")
+
+
 @app.post("/api/upload")
 def upload(file: UploadFile, request: Request):
     session_id = request.cookies.get(COOKIE)
@@ -248,6 +267,14 @@ def account(session: Loaded, account_id: str):
     if account_id not in session.cards:
         raise LoadError("account_not_found", account=account_id)
     return session.cards[account_id]
+
+
+@app.get("/api/trail")
+def account_trail(session: Loaded, account: str):
+    """Граф выбранного счёта: счета с ролями и переводы с номерами шагов."""
+    if account not in session.cards:
+        raise LoadError("account_not_found", account=account)
+    return trail(session.table, session.graph, session.cards, account)
 
 
 @app.get("/api/summary")
