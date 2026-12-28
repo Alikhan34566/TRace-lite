@@ -4,6 +4,7 @@ import csv
 import functools
 import io
 import json
+import socket
 import threading
 import time
 import unittest
@@ -28,7 +29,7 @@ browser = {}  # cookie одного браузера для прямых выз�
 
 def as_browser():
     cookies = "; ".join(f"{name}={value}" for name, value in browser.items())
-    return HttpRequest({"type": "http", "headers": [(b"cookie", cookies.encode())]})
+    return HttpRequest({"type": "http", "client": ("127.0.0.1", 1), "headers": [(b"cookie", cookies.encode())]})
 
 
 def send(text):
@@ -259,16 +260,16 @@ class HttpTest(unittest.TestCase):
         self.browser = build_opener(HTTPCookieProcessor())  # у каждого браузера свои cookie
         main.hits.clear()  # иначе загрузки прошлых тестов съели бы лимит
 
-    def ask(self, path, text=None, field="file", browser=None, cookie=None, address=None):
+    def ask(self, path, text=None, field="file", browser=None, cookie=None, address=None, headers=()):
         body = None if text is None else (
             f'--X\r\nContent-Disposition: form-data; name="{field}"; filename="a.csv"\r\n\r\n{text}\r\n--X--\r\n').encode()
-        headers = {"Content-Type": "multipart/form-data; boundary=X"} if body else {}
+        all_headers = {**({"Content-Type": "multipart/form-data; boundary=X"} if body else {}), **dict(headers)}
         if cookie:
-            headers["Cookie"] = cookie
+            all_headers["Cookie"] = cookie
         if address:
-            headers["CF-Connecting-IP"] = address
+            all_headers["CF-Connecting-IP"] = address
         try:
-            with (browser or self.browser).open(Request(self.url + path, body, headers), timeout=10) as response:
+            with (browser or self.browser).open(Request(self.url + path, body, all_headers), timeout=10) as response:
                 return response.status, response.read()
         except HTTPError as error:
             with error:
@@ -339,6 +340,32 @@ class HttpTest(unittest.TestCase):
             with mock.patch.dict("os.environ", RENDER="true"):
                 self.assertEqual([self.ask("summary", address=ip)[0] for ip in ("1.1.1.1", "2.2.2.2", "1.1.1.1")], [400, 400, 429])
 
+    def test_other_sites_cannot_replace_the_file(self):
+        def text(account):
+            return f"tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,{account},B,10"
+        own = "http://" + self.url.split("/")[2]
+        for headers in ({}, {"Origin": own}, {"Origin": "https://proxy.example", "Sec-Fetch-Site": "same-origin"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.ask("upload", text("MINE"), headers=headers)[0], 200)
+        for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Origin": own + "0"},
+                        {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site", "Origin": own}):
+            with self.subTest(headers=headers):
+                status, answer = self.ask("upload", text("EVIL"), headers=headers)
+                self.assertEqual((status, json.loads(answer)["code"]), (403, "foreign_site"))
+        self.assertIn(b"MINE", self.ask("accounts")[1])
+
+    def test_no_room_for_the_file_keeps_the_old_one(self):
+        header = "tx_id,timestamp,from_account,to_account,amount"
+        self.ask("upload", f"{header}\n1,2026-11-01,OLD,B,10")
+        with mock.patch("backend.main.sessions.save", return_value=None):
+            status, answer = self.ask("upload", f"{header}\n1,2026-11-01,NEW,B,10")
+        self.assertEqual((status, json.loads(answer)["code"]), (503, "storage_full"))
+        self.assertIn(b"OLD", self.ask("accounts")[1])
+
+    def test_files_remember_the_address(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
+        self.assertEqual([session.address for session in main.sessions.stored.values()][-1:], ["127.0.0.1"])
+
     def test_busy_server_refuses_instead_of_waiting(self):
         header = "tx_id,timestamp,from_account,to_account,amount"
         self.ask("upload", "\n".join([header, *(f"{n},2026-11-01,A,B,10" for n in range(9)), "bad,2026-11-01,A,A,10"]))
@@ -347,6 +374,64 @@ class HttpTest(unittest.TestCase):
             status, body = self.ask("upload", f"{header}\n1,2026-11-01,C,D,10")
         self.assertEqual((status, json.loads(body)), (503, {"code": "server_busy"}))
         self.assertEqual([self.ask(path) for path in ("skipped", "accounts")], before)
+
+    def test_waiting_uploads_do_not_slow_down_other_requests(self):
+        # Каждая ждущая загрузка занимает поток сервера, а их 40: простые запросы ждали вместе с загрузками
+        answers = []
+        def send_file():
+            answers.append(self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")[0])
+        threads = [threading.Thread(target=send_file) for _ in range(45)]
+        with (mock.patch("backend.main.UPLOADS_PER_MINUTE", 100), mock.patch("backend.main.UPLOAD_WAIT_SECONDS", 3),
+              main.upload_lock):
+            for thread in threads:
+                thread.start()
+            time.sleep(1)
+            began = time.monotonic()
+            self.ask("summary")
+            seconds = time.monotonic() - began
+            refused = len(answers)
+        for thread in threads:
+            thread.join(10)
+        self.assertLess(seconds, 1)
+        self.assertEqual(refused, 39)  # ждут только 6, остальным отказали сразу
+        self.assertEqual(answers[:39], [503] * 39)
+        main.hits.clear()
+        self.assertEqual(self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")[0], 200)
+
+    def send_slowly(self, length, start=b""):
+        """Объявляет тело, присылает только его начало и ждёт. Возвращает ответ сервера и секунды."""
+        host, port = self.url.split("/")[2].split(":")
+        began = time.monotonic()
+        with contextlib.closing(socket.create_connection((host, int(port)), 5)) as connection:
+            connection.sendall(b"POST /api/upload HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=X\r\n"
+                               b"Content-Length: " + length + b"\r\n\r\n" + start)
+            answer = b""
+            while part := connection.recv(1000):  # пустой ответ: сервер закрыл соединение
+                answer += part
+        return answer, time.monotonic() - began
+
+    def test_server_does_not_read_a_refused_body_forever(self):
+        with mock.patch("backend.main.REFUSE_SECONDS", 0.3):
+            answer, seconds = self.send_slowly(b"1000000000000", b"x" * 1000)
+        self.assertIn(b"file_too_large", answer)
+        self.assertLess(seconds, 3)
+
+    def test_silent_upload_is_closed(self):
+        with mock.patch("backend.deadline.BODY_SECONDS", 0.3):
+            answer, seconds = self.send_slowly(b"5000", b"--X\r\n")
+        self.assertIn(b"400 Bad Request", answer)
+        self.assertLess(seconds, 3)
+
+    def test_private_data_is_not_cached(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
+        for path in ("accounts", "accounts/A", "skipped", "nope"):
+            with self.subTest(path=path):
+                try:
+                    headers = self.browser.open(self.url + path, timeout=10).headers
+                except HTTPError as error:
+                    headers = error.headers
+                    error.close()
+                self.assertEqual(headers["Cache-Control"], "no-store")
 
     def test_huge_body_is_refused_before_it_reaches_the_disk(self):
         header = "tx_id,timestamp,from_account,to_account,amount"
@@ -420,7 +505,8 @@ class HttpTest(unittest.TestCase):
 
     def test_formula_inside_a_cell_does_not_run_either(self):
         # Excel в другой стране делит строку по запятой или табуляции, и середина поля становится началом ячейки
-        fields = ["x,=1+1", "x,=cmd|' /C calc'!A0", "x\t=1+1", "x\n=1+1", "x, =1+1", 'x,"=1+1"', "x,@SUM(1)", "x;=1+1", " =1+1"]
+        fields = ["x,=1+1", "x,=cmd|' /C calc'!A0", "x\t=1+1", "x\n=1+1", "x, =1+1", 'x,"=1+1"', "x,@SUM(1)", "x;=1+1", " =1+1",
+                  "\uff1d1+1", "x,\uff0b1+1", "\uff201", "\u200b=1+1"]
         out = io.StringIO()
         csv.writer(out).writerows([["tx_id", "timestamp", "from_account", "to_account", "amount"],
                                    *([n, "2026-11-01", "A", field, "-1,50"] for n, field in enumerate(fields))])
@@ -429,7 +515,7 @@ class HttpTest(unittest.TestCase):
         for delimiter in ";,\t":
             cells = [cell for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter) for cell in row]
             with self.subTest(delimiter=delimiter):
-                self.assertEqual([cell for cell in cells if cell.strip()[:1] in tuple("=+@")], [])
+                self.assertEqual([cell for cell in cells if cell.strip(" \t\n\u200b")[:1] in tuple("=+@\uff1d\uff0b\uff20")], [])
         self.assertEqual(text.count(";-1,50"), len(fields))  # отрицательную сумму не портим
 
     def test_skipped_rows_can_be_downloaded_even_after_refusal(self):

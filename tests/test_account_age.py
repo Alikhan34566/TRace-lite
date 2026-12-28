@@ -139,6 +139,14 @@ class AccountAgeDemoTest(unittest.TestCase):
         found = {r["account"]: r["facts"]["type"] for r in find_account_age(self.table)}
         self.assertEqual(found, {self.main["new_account"]: "new", self.main["drop"]: "dormant"})
 
+    def test_file_where_everyone_wakes_up_does_not_block_the_server(self):
+        # Файл на 0,5 МБ считался 11 с, а с 50 000 счетов целую минуту: загрузка у всех остальных была закрыта
+        rows = [(when + n / 1000, f"A{n}", f"B{n}", 5_000_000) for when in (0, 19 * DAY) for n in range(5_000)]
+        table = transfers(*rows)
+        began = time.perf_counter()
+        self.assertEqual(len(find_account_age(table)), 10_000)
+        self.assertLess(time.perf_counter() - began, 3)
+
     def test_speed(self):
         big = pd.concat([self.table.assign(**{c: self.table[c] + f"-{n}" for c in ("tx_id", "from_account", "to_account")})
                          for n in range(5)], ignore_index=True)

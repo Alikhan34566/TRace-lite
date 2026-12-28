@@ -1,6 +1,7 @@
 """Загруженные файлы в памяти: у каждого браузера свой, чужой не виден."""
 import secrets
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from threading import Lock
 from time import monotonic
 
@@ -14,6 +15,7 @@ class Session:
     results: object = None  # ответы правил, считаются один раз при загрузке
     cards: object = None  # счёт -> карточка с оценкой, самые высокие оценки первыми
     skipped_rows: object = None  # из последнего файла, даже если его не приняли: так видно, что исправить
+    address: str = ""  # IP посетителя: место освобождаем за счёт того, кто занял больше всех
     used_at: float = field(default_factory=lambda: monotonic())
 
     def size(self):
@@ -40,12 +42,29 @@ def drop_expired():
 
 
 def put(session_id, session):
-    """Сохраняет и освобождает место. Незнакомый id заменяет новым: его мог придумать кто угодно."""
+    """Сохраняет и освобождает место. Незнакомый id заменяет новым: его мог придумать кто угодно.
+
+    Удаляет давний файл того адреса, который занял больше всех: один посетитель не вытеснит остальных.
+    Если больше всех занимает сам новый файл, не сохраняет его, ничего не удаляет и возвращает None.
+    """
     if session_id not in stored:
         session_id = secrets.token_urlsafe(32)
-    touch(session_id, session)
-    while len(stored) > 1 and (len(stored) > MAX_SESSIONS or sum(s.size() for s in stored.values()) > MAX_STORED_ITEMS):
-        del stored[next(iter(stored))]
+    session.used_at = monotonic()
+    kept = {other: old for other, old in stored.items() if other != session_id} | {session_id: session}
+    while len(kept) > 1:
+        too_many_files = len(kept) > MAX_SESSIONS
+        if not too_many_files and sum(s.size() for s in kept.values()) <= MAX_STORED_ITEMS:
+            break
+        taken = Counter()
+        for old in kept.values():
+            taken[old.address] += 1 if too_many_files else old.size()
+        greedy = max(taken, key=taken.get)  # из равных тот, чей файл не нужен дольше всех
+        oldest = next(other for other, old in kept.items() if old.address == greedy)
+        if oldest == session_id:
+            return None
+        del kept[oldest]
+    stored.clear()
+    stored.update(kept)
     return session_id
 
 
@@ -60,13 +79,13 @@ def find(session_id):
 
 
 def save(session_id, session):
-    """Запоминает новый файл вместо прошлого и возвращает id сессии."""
+    """Запоминает новый файл вместо прошлого и возвращает id сессии или None, если места нет."""
     with lock:
         drop_expired()
         return put(session_id, session)
 
 
-def save_skipped(session_id, skipped_rows):
+def save_skipped(session_id, skipped_rows, address=""):
     """Файл не приняли: прошлые оценки остаются, меняются только пропущенные строки. Возвращает id или None."""
     with lock:
         drop_expired()
@@ -74,6 +93,5 @@ def save_skipped(session_id, skipped_rows):
         if session is None:
             if skipped_rows is None:
                 return None
-            session = Session()
-        session.skipped_rows = skipped_rows
-        return put(session_id, session)
+            session = Session(address=address)
+        return put(session_id, replace(session, skipped_rows=skipped_rows))

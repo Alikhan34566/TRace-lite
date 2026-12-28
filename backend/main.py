@@ -1,12 +1,14 @@
-"""Запуск из корня проекта: python -m uvicorn backend.main:app --reload"""
+"""Сервер. Для разработки: python -m uvicorn backend.main:app --reload, боевой запуск: python -m backend"""
+import asyncio
 import csv
 import io
 import json
 import os
 import re
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Annotated, Literal
 
@@ -18,9 +20,10 @@ from starlette.requests import ClientDisconnect
 
 from backend import sessions
 from backend.config import (
-    LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS,
-    UPLOADS_PER_MINUTE,
+    LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REFUSE_SECONDS, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS,
+    UPLOAD_WAIT_SECONDS, UPLOADS_AT_ONCE, UPLOADS_PER_MINUTE,
 )
+from backend.deadline import BodyDeadline
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.scoring import run_rules, score_accounts
@@ -28,6 +31,7 @@ from backend.sessions import Session
 
 I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
 COOKIE = "trace_session"
+NO_ROOM = ("server_busy", "storage_full")  # виноват не файл: прошлые данные посетителя остаются как были
 Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
 
 MAX_BODY = MAX_FILE_MB * 1024 * 1024 + 10_000  # запас на служебные строки формы вокруг файла
@@ -35,15 +39,29 @@ SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY"}
 # Скрипты только свои, поэтому Cytoscape надо положить в проект. Стили в атрибутах нужны ему для графа
 PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 
-app = FastAPI(title="TRACE Lite", redoc_url=None)
+# На открытом сервере /docs нет: она берёт скрипты с чужого сайта
+app = FastAPI(title="TRACE Lite", redoc_url=None, openapi_url=None if os.environ.get("RENDER") else "/openapi.json")
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
+upload_slots = BoundedSemaphore(UPLOADS_AT_ONCE)
 hits = Counter()  # (минута, адрес, загрузка ли) -> сколько запросов
+
+
+def client_address(request):
+    # На Render client.host — это адрес прокси. CF-Connecting-IP ставит Cloudflare, а в других местах его подделает любой.
+    return os.environ.get("RENDER") and request.headers.get("cf-connecting-ip") or request.client.host
+
+
+def from_other_site(request):
+    """Прислала ли форму чужая страница: её файл заменил бы в браузере посетителя его собственный."""
+    if site := request.headers.get("sec-fetch-site"):  # ставит сам браузер, страница подделать не может
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("origin")  # старые браузеры; у curl нет ни того, ни другого
+    return origin is not None and origin.partition("://")[2] != request.headers.get("host")
 
 
 def too_many(request):
     """Считает запрос и говорит, исчерпал ли адрес лимит этой минуты."""
-    # На Render client.host — это адрес прокси. CF-Connecting-IP ставит Cloudflare, а в других местах его подделает любой.
-    address = os.environ.get("RENDER") and request.headers.get("cf-connecting-ip") or request.client.host
+    address = client_address(request)
     # shortcut: минуты отсчитываются по часам, на их стыке пройдёт двойной лимит; скользящее окно, если станет мешать
     minute, uploading = int(monotonic() // 60), request.url.path == "/api/upload"
     if hits and next(iter(hits))[0] != minute:
@@ -53,11 +71,15 @@ def too_many(request):
 
 
 async def refuse(request, status, code, headers=None, **details):
-    """Отказ до разбора файла. Тело читаем и сразу выбрасываем: иначе браузер вместо ответа покажет обрыв связи."""
+    """Отказ до разбора файла. Тело читаем и сразу выбрасываем: иначе браузер вместо ответа покажет обрыв связи.
+
+    Но недолго: тело может не кончиться никогда.
+    """
     try:
-        async for _ in request.stream():
-            pass
-    except ClientDisconnect:
+        async with asyncio.timeout(REFUSE_SECONDS):
+            async for _ in request.stream():
+                pass
+    except (ClientDisconnect, TimeoutError):
         pass
     return JSONResponse({"code": code, **details}, status_code=status, headers=headers)
 
@@ -66,6 +88,8 @@ async def answer(request, call_next):
     if too_many(request):
         return await refuse(request, 429, "too_many_requests", {"Retry-After": "60"})
     if request.method == "POST":
+        if from_other_site(request):
+            return await refuse(request, 403, "foreign_site")
         size = request.headers.get("content-length")
         if size is None:
             return JSONResponse({"code": "bad_request"}, status_code=411)
@@ -83,6 +107,8 @@ async def guard(request, call_next):
     """
     response = await answer(request, call_next)
     response.headers.update(SAFE_HEADERS)
+    if request.url.path.startswith("/api/"):  # данные посетителя не должны оставаться в кэше браузера и прокси
+        response.headers["Cache-Control"] = "no-store"
     if request.url.path != "/docs":  # эта страница берёт скрипты с чужого сайта
         response.headers["Content-Security-Policy"] = PAGE_RULES
     if session_id := getattr(request.state, "session_id", None):
@@ -90,6 +116,9 @@ async def guard(request, call_next):
         secure = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
         response.set_cookie(COOKIE, session_id, httponly=True, samesite="lax", secure=secure)
     return response
+
+
+app.add_middleware(BodyDeadline)  # снаружи guard, поэтому действует на любое чтение тела
 
 
 def own_session(request: Request):
@@ -113,7 +142,7 @@ Loaded = Annotated[Session, Depends(loaded_session)]
 
 @app.exception_handler(LoadError)
 def show_load_error(request, error):
-    return JSONResponse({"code": error.code, **error.details}, status_code=503 if error.code == "server_busy" else 400)
+    return JSONResponse({"code": error.code, **error.details}, status_code=503 if error.code in NO_ROOM else 400)
 
 
 @app.exception_handler(RequestValidationError)
@@ -131,7 +160,23 @@ def show_http_error(request, error):
 @app.exception_handler(Exception)
 def show_internal_error(request, error):
     """Ошибка в самой программе. Подробности сервер пишет в лог, наружу их не отдаём."""
-    return JSONResponse({"code": "internal_error"}, status_code=500)
+    return JSONResponse({"code": "internal_error"}, status_code=500, headers=SAFE_HEADERS)
+
+
+@contextmanager
+def upload_turn():
+    """Очередь на расчёт. Ждёт недолго и только вместе с несколькими другими, остальным отказ сразу."""
+    if not upload_slots.acquire(blocking=False):
+        raise LoadError("server_busy")
+    try:
+        if not upload_lock.acquire(timeout=UPLOAD_WAIT_SECONDS):
+            raise LoadError("server_busy")
+        try:
+            yield
+        finally:
+            upload_lock.release()
+    finally:
+        upload_slots.release()
 
 
 @app.post("/api/upload")
@@ -140,21 +185,20 @@ def upload(file: UploadFile, request: Request):
     try:
         if file.size > MAX_FILE_MB * 1024 * 1024:
             raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
-        if not upload_lock.acquire(timeout=UPLOAD_WAIT_SECONDS):
-            raise LoadError("server_busy")
-        try:
+        with upload_turn():
             table, report, skipped_rows = load_csv(file.file.read())
             graph = build_graph(table)
             results = run_rules(table, graph)
             cards = score_accounts(table, graph, results)
             # Сначала всё считаем, потом сохраняем разом: до этого на все запросы отвечает прошлый файл целиком
-            request.state.session_id = sessions.save(session_id, Session(table, graph, results, cards, skipped_rows))
-        finally:
-            upload_lock.release()
+            session = Session(table, graph, results, cards, skipped_rows, client_address(request))
+            request.state.session_id = sessions.save(session_id, session)
+            if request.state.session_id is None:
+                raise LoadError("storage_full")
     except LoadError as error:
-        if error.code == "server_busy":  # файл не смотрели, поэтому прошлые пропущенные строки остаются
+        if error.code in NO_ROOM:
             raise
-        request.state.session_id = sessions.save_skipped(session_id, error.skipped_rows)
+        request.state.session_id = sessions.save_skipped(session_id, error.skipped_rows, client_address(request))
         raise
     return report
 
@@ -166,7 +210,7 @@ def safe_cell(value):
     """
     if re.fullmatch(r"[+-][\d\s.,]+", value):
         return value
-    return re.sub(r'(^|[,;\t\r\n])(?=[\s"]*[=+\-@])', r"\1'", value)
+    return re.sub(r'(^|[,;\t\r\n])(?=[\s"\u200b\ufeff]*[=+\-@＝＋－＠])', r"\1'", value)
 
 
 @app.get("/api/skipped")

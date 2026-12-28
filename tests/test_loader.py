@@ -217,7 +217,7 @@ class TextsTest(unittest.TestCase):
     def test_every_code_has_text_in_both_languages(self):
         errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken",
                   "too_many_rows", "too_many_columns", "line_too_long",
-                  "no_file", "bad_request", "account_not_found",
+                  "no_file", "bad_request", "foreign_site", "storage_full", "account_not_found",
                   "not_found", "internal_error", "session_expired",
                   "too_many_requests", "server_busy"}
         for language in ("ru", "kz"):

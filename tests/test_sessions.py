@@ -6,8 +6,8 @@ from backend import sessions
 from backend.sessions import Session
 
 
-def with_rows(count):
-    return Session(table=range(count))  # хранилищу важна только длина таблицы
+def with_rows(count, address=""):
+    return Session(table=range(count), address=address)  # хранилищу важна только длина таблицы
 
 
 class SessionsTest(unittest.TestCase):
@@ -50,6 +50,33 @@ class SessionsTest(unittest.TestCase):
         new = sessions.save(None, Session(table=range(5_000), cards=range(5_000), skipped_rows=range(5_000)))
         self.assertEqual(list(sessions.stored), [middle, new])
         self.assertNotIn(old, sessions.stored)
+
+    def test_one_address_pushes_out_only_its_own_files(self):
+        victim = sessions.save(None, with_rows(40_000, "victim"))
+        for _ in range(10):
+            newest = sessions.save(None, with_rows(40_000, "attacker"))
+        self.assertIn(victim, sessions.stored)
+        self.assertIn(newest, sessions.stored)
+
+    def test_many_tiny_files_do_not_push_out_a_big_one_of_another_address(self):
+        victim = sessions.save(None, with_rows(40_000, "victim"))
+        for _ in range(30):
+            sessions.save(None, with_rows(1, "attacker"))
+        self.assertIn(victim, sessions.stored)
+        self.assertEqual(len(sessions.stored), 20)
+
+    def test_equal_addresses_give_way_to_a_newcomer(self):
+        ids = [sessions.save(None, with_rows(40_000, f"visitor {n}")) for n in range(6)]
+        self.assertEqual(list(sessions.stored), ids[1:])
+
+    def test_file_heavier_than_everyone_is_refused_and_nothing_is_lost(self):
+        ids = [sessions.save(None, with_rows(20_000, f"visitor {n}")) for n in range(9)]
+        self.assertIsNone(sessions.save(None, with_rows(150_000, "heavy")))
+        self.assertEqual(list(sessions.stored), ids)
+        # Прошлый файл того же посетителя тоже остаётся
+        old = sessions.find(ids[0])
+        self.assertIsNone(sessions.save(ids[0], with_rows(150_000, "visitor 0")))
+        self.assertIs(sessions.find(ids[0]), old)
 
     def test_newest_file_stays_even_if_it_is_too_big(self):
         sessions.save(None, with_rows(1))
