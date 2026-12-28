@@ -46,7 +46,7 @@
   --mono: "Exo 2", "Nunito Sans", sans-serif;
   --size-data: 15px;
   --size-label: 14px;
-  --size-caption: 12px;
+  --size-caption: 13px;
   --size-body: 16px;
   --size-panel: 20px;
   --size-title: 26px;
@@ -74,7 +74,7 @@
   :root {
     --size-data: 17px;
     --size-label: 15px;
-    --size-caption: 13px;
+    --size-caption: 14px;
     --size-body: 18px;
     --size-panel: 24px;
     --size-title: 34px;

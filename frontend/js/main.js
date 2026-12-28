@@ -110,7 +110,7 @@ function openAccount(account) {
     drawDossier(card, state.summary.threshold);
     revealDossier(card);
     drawLead();
-    drawTrail(trail, card.reasons.length > 0);
+    drawTrail(trail, card.reasons.length > 0, card.summary.counterparties);
     $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
   });

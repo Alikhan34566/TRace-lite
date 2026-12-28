@@ -9,7 +9,7 @@ ul, ol { list-style: none; padding: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Подписи: чертёжный шрифт, КАПС, широкая разрядка */
-.tiles span, .threshold label, .pairs dt, .totals dt, .legend, .roles, th, .panel > h2, .dossier h3, .hints, .caption, .button, .langs button, .steps span {
+.tiles span, .threshold label, .pairs dt, .totals dt, .roles, th, .panel > h2, .dossier h3, .hints, .caption, .button, .langs button, .steps span {
   font: 600 var(--size-caption)/1.4 var(--mono); letter-spacing: var(--track); text-transform: uppercase;
 }
 .pairs dt, .threshold label, .tiles span, th, .hints, .legend { color: var(--label); }
@@ -109,8 +109,8 @@ h1, .status { max-width: 10.5em; font-size: var(--size-hero); line-height: 1.16;
 /* Три панели */
 .panels { grid-template: auto minmax(0, 1fr) / var(--list-width) minmax(0, 1fr) var(--dossier-width); gap: var(--s4); height: calc(100dvh - var(--topbar) - var(--hints)); padding: 0 var(--s4); }
 /* Поверх нижней строки: панели не сжимаются и граф не перестраивается */
-.notice { position: fixed; z-index: 7; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) var(--s4); border-top: 1px solid var(--accent); background: var(--selected); }
-.notice .button { margin-left: auto; padding-block: 8px; }
+.notice { position: fixed; z-index: 7; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); min-height: var(--hints); padding: 0 var(--s4); border-top: 1px solid var(--accent); background: var(--selected); }
+.notice .button { margin-left: auto; padding-block: 4px; border-block: 0; }
 .panel { position: relative; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-top: 1px solid var(--accent); background: var(--panel); }
 .trail-panel { background: var(--bg); }
 .panel > h2 { min-height: 38px; padding: var(--s3) 48px var(--s2) var(--s4); }
@@ -178,10 +178,10 @@ h1, .status { max-width: 10.5em; font-size: var(--size-hero); line-height: 1.16;
 .graph { position: relative; overflow: hidden; flex: 1; min-height: 180px; }
 .graph:focus-visible { outline-offset: -3px; }
 .trail > .note { padding: 0 var(--s4) var(--s2); }
-.legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); }
-.legend li { display: flex; align-items: center; gap: var(--s2); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--size-label); line-height: 1.4; padding: var(--s3) var(--s4); border-top: 1px solid var(--line); }
+.legend li { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 20px; height: 20px; border-radius: 50%; background: var(--role) center / 13px no-repeat; }
-.legend b { display: grid; place-items: center; width: 16px; height: 20px; background: var(--text); color: var(--bg); letter-spacing: 0; }
+.legend b { font: 600 var(--size-label)/1 var(--mono); display: grid; place-items: center; width: 16px; height: 20px; background: var(--text); color: var(--bg); letter-spacing: 0; }
 .transfers { max-height: 45%; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .transfers-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: var(--s3) var(--s4); }
 .transfers h3 { font: 600 var(--size-data)/1.4 var(--mono); overflow-wrap: anywhere; }

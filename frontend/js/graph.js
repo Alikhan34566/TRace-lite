@@ -12,7 +12,7 @@ const SIDE = 44; // от края панели до середины крайн�
 const ROOMY = 600, LARGEST = 1.35; // px: панель больше этого, и граф растёт вместе с ней, но не сильнее чем в 1,35 раза
 const READABLE = 12; // px: мельче подписи не сжимаем, дальше граф двигают мышью
 let cy, trail, edge, onOpen;
-let hasReasons = false, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
+let hasReasons = false, partners = 0, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
 
 const icon = (role) => `static/icons/${role}.svg`;
 const nameOf = (node) => (node.group ? t("ui/more_accounts", { size: node.size }) : shortName(node.account));
@@ -75,10 +75,33 @@ function squeeze(width, height) {
   nodes.forEach((node, n) => { node.position(spots[n]); });
 }
 
+/** Номер шага стоит у крайнего счёта. Если там чужой узел, подпись или другой номер, сдвигаем его дальше по стрелке. */
+function clearSteps() {
+  const busy = cy.nodes().flatMap((node) => {
+    const { x, y } = node.position(), r = node.width() / 2;
+    return [[x - r, y - r, x + r, y + r], [x - 36, y + r + 2, x + 36, y + r + 22]];
+  });
+  for (const edge of cy.edges(".gather, .scatter")) {
+    const side = edge.hasClass("gather") ? "source" : "target", near = edge[side](), far = side === "source" ? edge.target() : edge.source();
+    const from = near.position(), to = far.position(), length = Math.hypot(to.x - from.x, to.y - from.y) || 1, start = near.width() / 2 + 6;
+    const boxAt = (offset) => {
+      const part = (start + offset) / length, x = from.x + (to.x - from.x) * part, y = from.y + (to.y - from.y) * part;
+      return [x - 9, y - 11, x + 9, y + 11];
+    };
+    const free = (offset) => { const [x1, y1, x2, y2] = boxAt(offset); return !busy.some((box) => x1 < box[2] && x2 > box[0] && y1 < box[3] && y2 > box[1]); };
+    let offset = 34;
+    for (let next = 14; next < length - start - far.width() / 2 - 14; next += 4) if (free(next) && (!free(offset) || Math.abs(next - 34) < Math.abs(offset - 34))) offset = next;
+    const fits = free(offset); // места нет совсем: обрывок цифры хуже, чем её отсутствие
+    edge.style({ [`${side}-text-offset`]: offset, [`${side}-label`]: fits ? edge.data("step") : "" });
+    if (fits) busy.push(boxAt(offset));
+  }
+}
+
 function place() {
   if (!cy || !cy.width()) return;
   const scale = Math.min(LARGEST, Math.max(1, Math.min(cy.width(), cy.height()) / ROOMY));
   const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail);
+  cy.edges().removeStyle("source-label target-label source-text-offset target-text-offset");
   cy.edges("[step > 1]").toggleClass("scatter", free && !ring.length); // в свободном виде цифры у края: в центре им тесно
   if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 16, nodeRepulsion: 9000, idealEdgeLength: 90, nodeDimensionsIncludeLabels: true }).run();
   else {
@@ -90,12 +113,13 @@ function place() {
   if (free || box.x1 < 0 || box.y1 < 0 || box.x2 > width || box.y2 > height + 24) cy.fit(undefined, 16);
   if (cy.zoom() > scale) cy.zoom(scale).center();
   const smallest = READABLE / parseFloat(css("--size-label"));
-  if (cy.zoom() >= smallest) return;
+  if (cy.zoom() >= smallest) return clearSteps();
   const close = free && cy.zoom() > smallest * 0.7; // намного больше панели: не сжимаем, граф двигают мышью
   if (close) squeeze(cy.width() / smallest, cy.height() / smallest);
   cy.zoom(smallest);
   if (close) cy.pan({ x: 0, y: 0 });
   else cy.center(cy.getElementById(trail.account));
+  clearSteps();
 }
 
 const view = () => (expanded ? trail : fold(trail));
@@ -183,6 +207,7 @@ function draw() {
   $("show-all").setAttribute("aria-label", t(!folded ? "ui/all_shown" : expanded ? "ui/show_less" : "ui/show_all"));
   $("trail-note").textContent = [
     !hasReasons && t("ui/no_evidence"),
+    hasReasons && !trail.hidden_accounts && partners > trail.nodes.length - 1 && t("ui/main_links", { count: partners }),
     trail.hidden_accounts && t("ui/hidden_accounts", { count: trail.hidden_accounts }),
   ].filter(Boolean).join(" ");
   drawLegend();
@@ -245,13 +270,14 @@ export function closeRoles() {
 }
 
 /** Новый счёт: прошлые фильтр и раскрытие к нему не относятся. */
-export function drawTrail(next, scored = false) {
+export function drawTrail(next, scored = false, counterparties = 0) {
   $("trail-empty").hidden = Boolean(next);
   $("trail").hidden = !next;
   closeTransfers();
   closeRoles();
   trail = next;
   hasReasons = scored;
+  partners = counterparties;
   expanded = free = false;
   hiddenRoles = new Set();
   if (!trail) return;

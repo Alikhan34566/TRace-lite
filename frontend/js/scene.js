@@ -97,11 +97,11 @@ function world(canvas, models) {
     sender.scale.set(n % 2 ? -1 : 1, 0.95 + random(n) * 0.09, 1); // через одного зеркально: иначе видно, что модель одна
     return sender;
   });
-  const arriving = Array.from({ length: 16 }, (_, n) => {
+  const arriving = Array.from({ length: 10 }, (_, n) => {
     const sender = senders[n % senders.length];
     sender.updateMatrix();
     const from = sender.hand.clone().applyMatrix4(sender.matrix);
-    return { note: put(first, money.note(n), 0, 0, 0), from, high: 1.2 + random(n + 9) * 1.4, lap: n / 16, spin: random(n + 70) * 6 };
+    return { note: put(first, money.note(n), 0, 0, 0), from, high: 1.2 + random(n + 9) * 1.4, lap: n / 10, spin: random(n + 70) * 6 };
   });
   const slot = new THREE.Vector3(0.46, 1.13, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), machine.rotation.y).add(machine.position);
 
@@ -153,7 +153,7 @@ function world(canvas, models) {
 
       for (const human of [man, ...senders, expert]) human.live(time);
       for (const { note, from, high, lap, spin } of arriving) {
-        const way = (time * 0.16 + lap) % 1, t = ease(way);
+        const way = (time * 0.12 + lap) % 1, t = ease(way);
         point.copy(from).lerp(slot, t);
         point.y += Math.sin(t * Math.PI) * high;
         note.position.copy(point);
