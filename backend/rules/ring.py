@@ -6,8 +6,8 @@ from collections import defaultdict, namedtuple
 import pandas as pd
 
 from backend.config import (
-    RING_BASE_STRENGTH, RING_BONUS, RING_FAST_DAYS, RING_HIGH_RETAINED_SHARE, RING_MAX_LENGTH, RING_MAX_STEPS,
-    RING_MIN_AMOUNT_KZT, RING_MIN_LENGTH, RING_MIN_RETAINED_SHARE, RING_WINDOW_DAYS,
+    RING_BASE_STRENGTH, RING_BONUS, RING_FAST_DAYS, RING_HIGH_RETAINED_SHARE, RING_MAX_FOUND, RING_MAX_LENGTH,
+    RING_MAX_PASSES, RING_MAX_STEPS, RING_MIN_AMOUNT_KZT, RING_MIN_LENGTH, RING_MIN_RETAINED_SHARE, RING_WINDOW_DAYS,
 )
 from backend.rules.base import by_time, make_result
 
@@ -21,12 +21,14 @@ def fair_share(budget, count):
     return max(RING_MAX_LENGTH, budget // count)
 
 
-def walk(moves, unchecked):
+def walk(moves, found, unchecked):
     """Цепочки переводов, которые вернулись к первому счёту.
 
     От каждого перевода идём только к более поздним переводам получателя, поэтому порядок верный сразу.
     Шаги делятся поровну между начальными переводами: иначе несколько активных фирм заняли бы весь поиск.
     Кому не хватило, продолжает с того же места на оставшихся шагах. Кто не успел, попадает в список unchecked.
+    found — разные кольца, которые уже нашёл вызывающий код. Их число ограничено и тоже делится поровну,
+    как и число проходов: одно кольцо можно пройти разными переводами много раз.
     """
     window = pd.Timedelta(days=RING_WINDOW_DAYS).value
     outgoing = defaultdict(list)
@@ -37,16 +39,21 @@ def walk(moves, unchecked):
     def next_after(move):
         return bisect_left(times.get(move.dst, []), move.when)
 
-    budget = RING_MAX_STEPS
+    budget, passes = RING_MAX_STEPS, RING_MAX_PASSES
     # Крупные суммы первыми: им достанутся и оставшиеся шаги. Место поиска: (цепочка, номер следующего перевода).
     starts = sorted((move for move in moves if move.kzt >= RING_MIN_AMOUNT_KZT), key=lambda move: -move.kzt)
     queue = [[([first], next_after(first))] for first in starts]
-    while queue and budget:
+    while queue and budget and passes and len(found) < RING_MAX_FOUND:
         share, unfinished = fair_share(budget, len(queue)), []
+        passes_share = fair_share(passes, len(queue))
+        rings_share = max(1, (RING_MAX_FOUND - len(found)) // len(queue))
         for places in queue:
             steps = min(share, budget)
+            passes_left = min(passes_share, passes)
+            passes -= passes_left
+            enough = min(len(found) + rings_share, RING_MAX_FOUND)
             budget -= steps
-            while places and steps:
+            while places and steps and passes_left and len(found) < enough:
                 chain, n = places.pop()
                 first, sent = chain[0], outgoing.get(chain[-1].dst, [])
                 if n == len(sent) or sent[n].when - first.when > window:
@@ -59,10 +66,12 @@ def walk(moves, unchecked):
                 longer = [*chain, move]
                 if move.dst == first.src:
                     if len(longer) >= RING_MIN_LENGTH:
+                        passes_left -= 1
                         yield longer
                 elif len(longer) < RING_MAX_LENGTH and all(move.dst != passed.src for passed in chain):
                     places.append((longer, next_after(move)))
             budget += steps  # неистраченное вернём остальным
+            passes += passes_left
             if places:
                 unfinished.append(places)
         queue = unfinished
@@ -81,7 +90,7 @@ def find_rings(table, graph):
         table["from_account"], table["to_account"], table["tx_id"])]
 
     best, unchecked = {}, []
-    for chain in walk(moves, unchecked):
+    for chain in walk(moves, best, unchecked):
         span = pd.Timedelta(chain[-1].when - chain[0].when)
         no_time = all(move.when % DAY == 0 for move in chain)  # все переводы ровно в полночь
         share = min(chain[-1].kzt / chain[0].kzt, 1)
@@ -110,7 +119,7 @@ def find_rings(table, graph):
         if key not in best or order > best[key][0]:
             best[key] = (order, ring)
     if unchecked:
-        log.warning("Поиск колец остановлен после %s шагов: не проверено до конца переводов: %s", RING_MAX_STEPS, len(unchecked))
+        log.warning("Поиск колец остановлен на пределе: найдено %s, не проверено до конца переводов: %s", len(best), len(unchecked))
     return [ring for _, ring in sorted(best.values(), key=lambda pair: pair[0], reverse=True)], len(unchecked)
 
 

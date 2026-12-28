@@ -133,6 +133,28 @@ class RingTest(unittest.TestCase):
         self.assertIn(["A", "B", "C"], [ring["facts"]["cycle"] for ring in found])
         self.assertTrue(0 < unchecked <= len(firms))
 
+    def test_number_of_rings_is_limited_and_the_rest_is_unchecked(self):
+        # S -> 11 -> 11 -> 11 -> 11 -> S: из 385 переводов 11**4 = 14 641 кольцо. Такие файлы занимали всю память.
+        layers = [["S"], *[[f"{name}{n}" for n in range(11)] for name in "PQRT"], ["S"]]
+        rows = [(hour, a, b, 199_000 if hour else 300_000)
+                for hour, (now, after) in enumerate(zip(layers, layers[1:])) for a in now for b in after]
+        table = transfers(*rows, *circle("ABC", kzt=200_000))  # суммы меньше, поэтому поиск дойдёт до него последним
+        with self.assertLogs("backend.rules.ring", "WARNING"):
+            found, unchecked = find_rings(table, build_graph(table))
+        self.assertEqual(len(found), 10_000)
+        self.assertIn(["A", "B", "C"], [ring["facts"]["cycle"] for ring in found])
+        self.assertTrue(0 < unchecked <= 14)  # начал всего 14: 11 от S и 3 в маленьком кольце
+
+    def test_number_of_passes_is_limited_and_the_rest_is_unchecked(self):
+        # Три счёта, по 60 переводов на каждом шаге: одно кольцо, но пройти его можно 60**3 = 216 000 раз.
+        rows = [(hour, a, b, 199_000 if hour else 300_000)
+                for hour, (a, b) in enumerate(["PQ", "QR", "RP"]) for _ in range(60)]
+        table = transfers(*rows, *circle("ABC", kzt=200_000))
+        with self.assertLogs("backend.rules.ring", "WARNING"):
+            found, unchecked = find_rings(table, build_graph(table))
+        self.assertEqual(sorted(ring["facts"]["cycle"] for ring in found), [["A", "B", "C"], ["P", "Q", "R"]])
+        self.assertTrue(0 < unchecked <= 63)  # начал всего 63: 60 от P и 3 в маленьком кольце
+
     def test_one_busy_account_does_not_use_up_the_search(self):
         # У Q тысяча переводов подряд: даже один шаг через него длиннее всей доли.
         rows = [(0, f"P{n}", "Q", 1_000_000) for n in range(50)] + [(1 + n / 1000, "Q", "R", 1_000_000) for n in range(1000)]

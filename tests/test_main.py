@@ -1,4 +1,5 @@
 """Запуск из корня проекта: python -m unittest tests.test_main"""
+import functools
 import io
 import json
 import threading
@@ -6,42 +7,67 @@ import time
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import uvicorn
-from fastapi import UploadFile
+from fastapi import Request as HttpRequest, UploadFile
 
+from backend import main, sessions
 from backend.config import SCORE_GROUPS
 from backend.loader import LoadError
-from backend.main import I18N, account, account_age, accounts, app, fan, graph_stats, ring, spike, structuring, summary, transit, upload
+from backend.main import COOKIE, I18N, app
 from backend.rules.account_age import find_account_age
 from backend.scoring import run_rules
 
 
+browser = {}  # cookie одного браузера для прямых вызовов
+
+
+def as_browser():
+    cookies = "; ".join(f"{name}={value}" for name, value in browser.items())
+    return HttpRequest({"type": "http", "headers": [(b"cookie", cookies.encode())]})
+
+
 def send(text):
-    data = text.encode()
-    return upload(UploadFile(io.BytesIO(data), size=len(data)))
+    data, request = text.encode(), as_browser()
+    report = main.upload(UploadFile(io.BytesIO(data), size=len(data)), request)
+    browser[COOKIE] = request.state.session_id
+    return report
+
+
+def mine():
+    return main.loaded_session(main.own_session(as_browser()))
+
+
+def by_browser(endpoint):
+    """Адрес, который вызывает этот браузер: сессию находим так же, как сервер."""
+    return functools.wraps(endpoint)(lambda *args, **options: endpoint(mine(), *args, **options))
+
+
+account, account_age, accounts, fan, graph_stats, ring, spike, structuring, summary, transit = map(by_browser, (
+    main.account, main.account_age, main.accounts, main.fan, main.graph_stats, main.ring, main.spike, main.structuring,
+    main.summary, main.transit))
 
 
 class UploadTest(unittest.TestCase):
     def test_table_stays_in_memory_for_rules(self):
         send("tx_id,timestamp,from_account,to_account,amount,currency\n1,2026-11-01,A,B,10,USD")
-        self.assertEqual(app.state.table.amount_kzt.tolist(), [5000])
-        table, graph = app.state.table, app.state.graph
+        self.assertEqual(mine().table.amount_kzt.tolist(), [5000])
+        table, graph = mine().table, mine().graph
         self.assertEqual(list(graph.edges), [("A", "B")])
         # Отклонённый файл не стирает прошлую загрузку
         with self.assertRaises(LoadError):
             send("tx_id\n1")
-        self.assertIs(app.state.table, table)
-        self.assertIs(app.state.graph, graph)
+        self.assertIs(mine().table, table)
+        self.assertIs(mine().graph, graph)
         # Граф не построился: таблица без своего графа не сохраняется
         with mock.patch("backend.main.build_graph", side_effect=RuntimeError), self.assertRaises(RuntimeError):
             send("tx_id,timestamp,from_account,to_account,amount\n2,2026-11-01,C,D,10")
-        self.assertIs(app.state.table, table)
-        self.assertIs(app.state.graph, graph)
+        self.assertIs(mine().table, table)
+        self.assertIs(mine().graph, graph)
 
     def test_rules_need_a_file_first(self):
-        app.state.table = None
+        browser.clear()
         for endpoint in (transit, fan, ring, structuring, account_age, spike, graph_stats, accounts, summary):
             with self.subTest(endpoint=endpoint.__name__), self.assertRaises(LoadError) as caught:
                 endpoint()
@@ -73,7 +99,7 @@ class UploadTest(unittest.TestCase):
         send("\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
         self.assertEqual([r["rule"] for r in account_age()], ["account_age"] * 20)
         self.assertEqual([r["rule"] for r in spike()], ["spike"] * 20)
-        examples = {r["reason_key"]: r["facts"] for r in find_account_age(app.state.table) + spike()}
+        examples = {r["reason_key"]: r["facts"] for r in find_account_age(mine().table) + spike()}
         self.assertEqual(set(examples), {"rule.account_age.new", "rule.account_age.dormant", "rule.account_age.dormant_small", "rule.spike.reason"})
         for language in ("ru", "kz"):
             texts = json.loads((I18N / f"{language}.json").read_text(encoding="utf-8"))
@@ -103,7 +129,7 @@ class UploadTest(unittest.TestCase):
         self.send_ring()
         bonus, weak = ({"rule": rule, "points": points} for rule, points in (("bonus", 20), ("fan", 7)))
         floor = {"rule": "floor", "points": 33.4}
-        app.state.cards["A"]["reasons"] = [floor, bonus, weak]
+        mine().cards["A"]["reasons"] = [floor, bonus, weak]
         self.assertEqual(accounts(limit=1)[0]["main_reason"], weak)
 
     def test_account_card(self):
@@ -126,15 +152,15 @@ class UploadTest(unittest.TestCase):
 
     def test_old_file_is_whole_until_the_new_one_is_ready(self):
         self.send_ring()
-        old = (app.state.table, app.state.cards, app.state.skipped_rows)
+        old = (mine().table, mine().cards, mine().skipped_rows)
 
         def check(*args):
-            self.assertTrue(all(now is before for now, before in zip((app.state.table, app.state.cards, app.state.skipped_rows), old)))
+            self.assertTrue(all(now is before for now, before in zip((mine().table, mine().cards, mine().skipped_rows), old)))
             return run_rules(*args)
         with mock.patch("backend.main.run_rules", side_effect=check) as spy:
             self.send_ring()
         self.assertEqual(spy.call_count, 1)
-        self.assertIsNot(app.state.skipped_rows, old[2])
+        self.assertIsNot(mine().skipped_rows, old[2])
 
     def test_uploads_do_not_mix(self):
         # Второй файл ждёт, пока посчитается первый: иначе таблица могла бы остаться от одного, а пропуски от другого
@@ -162,10 +188,10 @@ class UploadTest(unittest.TestCase):
 
     def test_rejected_file_keeps_old_scores(self):
         self.send_ring()
-        cards = app.state.cards
+        cards = mine().cards
         with self.assertRaises(LoadError):
             send("tx_id\n1")
-        self.assertIs(app.state.cards, cards)
+        self.assertIs(mine().cards, cards)
 
     def test_score_texts_in_both_languages(self):
         for language in ("ru", "kz"):
@@ -223,12 +249,17 @@ class HttpTest(unittest.TestCase):
         cls.server.should_exit = True
         cls.thread.join(10)
 
-    def ask(self, path, text=None, field="file"):
+    def setUp(self):
+        self.browser = build_opener(HTTPCookieProcessor())  # у каждого браузера свои cookie
+
+    def ask(self, path, text=None, field="file", browser=None, cookie=None):
         body = None if text is None else (
             f'--X\r\nContent-Disposition: form-data; name="{field}"; filename="a.csv"\r\n\r\n{text}\r\n--X--\r\n').encode()
         headers = {"Content-Type": "multipart/form-data; boundary=X"} if body else {}
+        if cookie:
+            headers["Cookie"] = cookie
         try:
-            with urlopen(Request(self.url + path, body, headers), timeout=10) as response:
+            with (browser or self.browser).open(Request(self.url + path, body, headers), timeout=10) as response:
                 return response.status, response.read()
         except HTTPError as error:
             with error:
@@ -238,7 +269,6 @@ class HttpTest(unittest.TestCase):
         self.assertEqual((answer[0], json.loads(answer[1])["code"]), (400, code))
 
     def test_errors_have_status_and_code(self):
-        app.state.table = app.state.skipped_rows = None
         self.assert_error(self.ask("rules/fan"), "no_file")
         self.assert_error(self.ask("rules/ring"), "no_file")
         self.assert_error(self.ask("graph/stats"), "no_file")
@@ -247,6 +277,47 @@ class HttpTest(unittest.TestCase):
         self.assert_error(self.ask("upload", "tx_id\n1"), "missing_columns")
         with mock.patch("backend.main.MAX_FILE_MB", 0.0001):  # около 105 байт
             self.assert_error(self.ask("upload", "x" * 200), "file_too_large")
+
+    def test_everyone_sees_only_own_file(self):
+        header, other = "tx_id,timestamp,from_account,to_account,amount", build_opener(HTTPCookieProcessor())
+        self.ask("upload", f"{header}\n1,2026-11-01,A,B,10")
+        self.ask("upload", f"{header}\n1,2026-11-01,C,D,10", browser=other)
+        for browser, names in ((self.browser, ["A", "B"]), (other, ["C", "D"])):
+            self.assertEqual([a["account"] for a in json.loads(self.ask("accounts", browser=browser)[1])], names)
+        self.assert_error(self.ask("accounts/A", browser=other), "account_not_found")
+
+    def test_refusal_does_not_touch_other_people(self):
+        header, other = "tx_id,timestamp,from_account,to_account,amount", build_opener(HTTPCookieProcessor())
+        self.ask("upload", "\n".join([header, *(f"{n},2026-11-01,A,B,10" for n in range(9)), "bad,2026-11-01,A,A,10"]))
+        before = [self.ask(path) for path in ("skipped", "accounts")]
+        self.assertEqual([status for status, _ in before], [200, 200])
+        for text in ("tx_id\n1", f"{header}\n1,2026-11-01,C,C,10"):
+            self.assertEqual(self.ask("upload", text, browser=other)[0], 400)
+        self.assertEqual([self.ask(path) for path in ("skipped", "accounts")], before)
+
+    def test_stranger_without_a_valid_cookie_sees_nothing(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
+        for path in ("accounts", "accounts/A", "summary", "skipped", "graph/stats", "rules/fan", "rules/ring"):
+            with self.subTest(path=path):
+                self.assert_error(self.ask(path, browser=build_opener()), "no_file")
+                self.assert_error(self.ask(path, browser=build_opener(), cookie="trace_session=made-up"), "session_expired")
+
+    def test_server_does_not_accept_an_invented_session_id(self):
+        # Иначе можно подсунуть человеку известный id и потом читать его данные
+        text = "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10"
+        self.ask("upload", text, browser=build_opener(), cookie="trace_session=made-up")
+        self.assert_error(self.ask("accounts", browser=build_opener(), cookie="trace_session=made-up"), "session_expired")
+
+    def test_cookie_is_hidden_from_scripts(self):
+        body = b'--X\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n' \
+               b'tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10\r\n--X--\r\n'
+        for proto, secure in (("http", False), ("https", True)):
+            headers = {"Content-Type": "multipart/form-data; boundary=X", "X-Forwarded-Proto": proto}
+            with build_opener().open(Request(self.url + "upload", body, headers), timeout=10) as response:
+                cookie = response.headers["Set-Cookie"] or ""
+            self.assertIn("httponly", cookie.lower())
+            self.assertIn("samesite=lax", cookie.lower())
+            self.assertEqual("secure" in cookie.lower(), secure)
 
     def test_every_error_has_a_code(self):
         for path, status, code in (("nothing", 404, "not_found"), ("upload", 405, "bad_request")):

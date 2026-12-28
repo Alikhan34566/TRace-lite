@@ -2,15 +2,19 @@
 import csv
 import io
 from collections import Counter
+from itertools import islice
 
 import numpy as np
 import pandas as pd
 
-from backend.config import LOCAL_UTC_OFFSET_HOURS, MAX_BROKEN_SHARE, RATES
+from backend.config import (
+    LOCAL_UTC_OFFSET_HOURS, MAX_ACCOUNT_CHARS, MAX_AMOUNT_KZT, MAX_BROKEN_SHARE, MAX_COLUMNS, MAX_LINE_CHARS, MAX_ROWS,
+    MAX_TX_ID_CHARS, RATES,
+)
 
 REQUIRED = ["tx_id", "timestamp", "from_account", "to_account", "amount"]
-REASONS = ("bad_row", "duplicate_tx", "empty_amount", "bad_amount", "negative_amount", "bad_date",
-           "empty_tx_id", "empty_account", "self_transfer", "unknown_currency")
+REASONS = ("bad_row", "duplicate_tx", "empty_amount", "bad_amount", "negative_amount", "huge_amount", "bad_date",
+           "empty_tx_id", "empty_account", "long_field", "self_transfer", "unknown_currency")
 
 
 class LoadError(Exception):
@@ -23,6 +27,14 @@ class LoadError(Exception):
         self.details = details
 
 
+def short_lines(text):
+    """Строки файла по одной. Слишком длинную не отдаём: в ней могут быть миллионы полей."""
+    for n, line in enumerate(io.StringIO(text, newline=""), 1):
+        if len(line.rstrip("\r\n")) > MAX_LINE_CHARS:
+            raise LoadError("line_too_long", line=n, max_chars=MAX_LINE_CHARS)
+        yield line
+
+
 def read_rows(data):
     """Возвращает заголовок и строки вида (номер строки в файле, поля)."""
     try:
@@ -31,14 +43,19 @@ def read_rows(data):
         first_line = text.lstrip().partition("\n")[0]
         delimiter = max(",;\t", key=first_line.count)
         # strict: незакрытая кавычка даёт ошибку, а не проглатывает остаток файла
-        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
-        rows = [(reader.line_num, row) for row in reader if any(field.strip() for field in row)]
+        reader = csv.reader(short_lines(text), delimiter=delimiter, strict=True)
+        filled = ((reader.line_num, row) for row in reader if any(field.strip() for field in row))
+        rows = list(islice(filled, MAX_ROWS + 3))  # sep=, заголовок и одна лишняя: дальше читать незачем
     except (UnicodeDecodeError, csv.Error):
         raise LoadError("not_csv")
     if rows and rows[0][1][0].lower() == "sep=":  # служебная строка Excel с разделителем
         rows = rows[1:]
     if not rows:
         raise LoadError("empty_file")
+    if len(rows) - 1 > MAX_ROWS:
+        raise LoadError("too_many_rows", max_rows=MAX_ROWS)
+    if len(rows[0][1]) > MAX_COLUMNS:
+        raise LoadError("too_many_columns", max_columns=MAX_COLUMNS)
 
     header = [name.strip().lower() for name in rows[0][1]]
     missing = [name for name in REQUIRED if name not in header]
@@ -95,9 +112,12 @@ def load_csv(data):
         table["amount"] == "",
         ~np.isfinite(amount * max(RATES.values())),
         (amount <= 0) | (amount_kzt == 0),
+        amount_kzt > MAX_AMOUNT_KZT,
         when.isna(),
         table["tx_id"] == "",
         (table["from_account"] == "") | (table["to_account"] == ""),
+        (table["tx_id"].str.len() > MAX_TX_ID_CHARS) | (table["from_account"].str.len() > MAX_ACCOUNT_CHARS)
+        | (table["to_account"].str.len() > MAX_ACCOUNT_CHARS),
         table["from_account"] == table["to_account"],
         ~table["currency"].isin(list(RATES)),
     ], REASONS[2:], default="")

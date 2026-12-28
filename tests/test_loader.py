@@ -56,6 +56,12 @@ class LoadCsvTest(unittest.TestCase):
             "T,1677-09-22,A,B,100,KZT": "bad_date",
             "T,2026-11-01 10:00:00,A,B,0.001,KZT": "negative_amount",  # меньше тиына, после округления ноль
             "T,2026-11-01 10:00:00,A,B,1e308,USD": "bad_amount",
+            "T,2026-11-01 10:00:00,A,B,1000000000000.01,KZT": "huge_amount",
+            "T,2026-11-01 10:00:00,A,B,2000000001,USD": "huge_amount",  # предел считаем в тенге
+            "T,2026-11-01 10:00:00,A,B,3e305,USD": "huge_amount",  # сумма нескольких таких переводов роняла оценку
+            f"T,2026-11-01 10:00:00,{'A' * 41},B,100,KZT": "long_field",
+            f"T,2026-11-01 10:00:00,A,{'B' * 41},100,KZT": "long_field",
+            f"{'N' * 101},2026-11-01 10:00:00,A,B,100,KZT": "long_field",
             " ,2026-11-01 10:00:00,A,B,100,KZT": "empty_tx_id",
             "T,2026-11-01 10:00:00, ,B,100,KZT": "empty_account",
             "T,2026-11-01 10:00:00,A,A,100,KZT": "self_transfer",
@@ -82,8 +88,34 @@ class LoadCsvTest(unittest.TestCase):
         self.assertEqual(table.amount_kzt.tolist(), [10, 5000, 60, 10])
 
     def test_huge_whole_amount_does_not_overflow(self):
-        table, *_ = load_csv(csv_bytes("1,2026-11-01,A,B,1000000000000000000,USD"))
-        self.assertAlmostEqual(table.amount_kzt[0] / 5e20, 1)
+        # 10**18 долларов не помещается в целое число после пересчёта в тенге
+        _, report, _ = load_csv(csv_bytes("1,2026-11-01,A,B,1000000000000000000,USD", *[GOOD] * 9))
+        self.assertEqual(report["reasons"], {"huge_amount": 1})
+
+    def test_values_exactly_at_the_limits_are_accepted(self):
+        rows = [f"{'N' * 100},2026-11-01,{'A' * 40},{'B' * 40},1000000000000,KZT", "2,2026-11-01,A,B,2000000000,USD"]
+        table, report, _ = load_csv(csv_bytes(*rows))
+        self.assertEqual(report["accepted"], 2)
+        self.assertEqual(table.amount_kzt.tolist(), [1e12, 1e12])
+
+    def test_too_many_rows(self):
+        rows = [f"{n},2026-11-01,A,B,1," for n in range(100_001)]
+        self.assert_rejected(csv_bytes(*rows), "too_many_rows", max_rows=100_000)
+        # Служебная строка sep= и заголовок в предел не входят
+        _, report, _ = load_csv(b"sep=,\n" + csv_bytes(*rows[:-1]))
+        self.assertEqual(report["accepted"], 100_000)
+
+    def test_too_many_columns(self):
+        extra = "," * 44  # вместе с шестью обычными 50
+        _, report, _ = load_csv(csv_bytes(GOOD + extra, header=HEADER + extra))
+        self.assertEqual(report["accepted"], 1)
+        self.assert_rejected(csv_bytes(GOOD + extra + ",", header=HEADER + extra + ","), "too_many_columns", max_columns=50)
+
+    def test_too_long_line(self):
+        for name, data in {"header": csv_bytes(GOOD, header=HEADER + "," * 10_000),
+                           "row": csv_bytes(GOOD, GOOD + "," * 10_000)}.items():
+            with self.subTest(name):
+                self.assert_rejected(data, "line_too_long", line={"header": 1, "row": 3}[name], max_chars=10_000)
 
     def test_unnamed_columns_are_ignored(self):
         table, report, _ = load_csv(csv_bytes(GOOD + ",,", header=HEADER + ",,"))
@@ -167,8 +199,9 @@ class LoadCsvTest(unittest.TestCase):
 class TextsTest(unittest.TestCase):
     def test_every_code_has_text_in_both_languages(self):
         errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken",
+                  "too_many_rows", "too_many_columns", "line_too_long",
                   "no_file", "bad_request", "account_not_found",
-                  "not_found", "internal_error"}
+                  "not_found", "internal_error", "session_expired"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)
