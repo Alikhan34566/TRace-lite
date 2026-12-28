@@ -1,4 +1,5 @@
 """Запуск из корня проекта: python -m unittest tests.test_main"""
+import contextlib
 import csv
 import functools
 import io
@@ -6,6 +7,7 @@ import json
 import threading
 import time
 import unittest
+from http.client import HTTPConnection
 from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
@@ -343,6 +345,41 @@ class HttpTest(unittest.TestCase):
         self.assertEqual((status, json.loads(body)), (503, {"code": "server_busy"}))
         self.assertEqual([self.ask(path) for path in ("skipped", "accounts")], before)
 
+    def test_huge_body_is_refused_before_it_reaches_the_disk(self):
+        header = "tx_id,timestamp,from_account,to_account,amount"
+        self.ask("upload", f"{header}\n1,2026-11-01,A,B,10")
+        with mock.patch("starlette.formparsers.MultiPartParser.parse", side_effect=AssertionError("файл начали разбирать")):
+            status, body = self.ask("upload", "x" * 12 * 1024 * 1024)
+        self.assertEqual((status, json.loads(body)), (400, {"code": "file_too_large", "max_mb": 10}))
+        self.assertEqual(self.ask("accounts")[0], 200)
+        self.assert_error(self.ask("skipped"), "no_file")  # как и при других отказах, прошлый список не показываем
+
+    def test_body_of_unknown_size_is_refused(self):
+        # Без Content-Length размер заранее не узнать, браузеры его присылают всегда
+        address = self.url.split("/")[2]
+        with contextlib.closing(HTTPConnection(address, timeout=10)) as connection:
+            connection.request("POST", "/api/upload", iter([b"x"]), {"Content-Type": "multipart/form-data; boundary=X"},
+                               encode_chunked=True)
+            response = connection.getresponse()
+            self.assertEqual((response.status, json.loads(response.read())), (411, {"code": "bad_request"}))
+
+    def test_security_headers(self):
+        root = self.url.removesuffix("api/")
+        for path in ("api/summary", "docs"):
+            try:
+                headers = build_opener().open(root + path, timeout=10).headers
+            except HTTPError as error:
+                headers = error.headers
+                error.close()
+            with self.subTest(path=path):
+                self.assertEqual((headers["X-Content-Type-Options"], headers["X-Frame-Options"]), ("nosniff", "DENY"))
+                # Страница /docs берёт скрипты с чужого сайта, строгие правила её сломали бы
+                self.assertEqual("default-src 'self'" in (headers["Content-Security-Policy"] or ""), path != "docs")
+
+    def test_only_one_api_page_is_open(self):
+        with mock.patch.object(self, "url", self.url.removesuffix("api/")):
+            self.assertEqual([self.ask(path)[0] for path in ("docs", "redoc")], [200, 404])
+
     def test_cookie_is_hidden_from_scripts(self):
         body = b'--X\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n' \
                b'tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10\r\n--X--\r\n'
@@ -364,7 +401,7 @@ class HttpTest(unittest.TestCase):
 
     def test_scoring_requests_with_wrong_values(self):
         self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
-        for path in ("accounts?limit=0", "accounts?min_score=abc", "accounts?min_score=101", "summary?threshold=-1"):
+        for path in ("accounts?limit=0", "accounts?limit=501", "accounts?min_score=abc", "accounts?min_score=101", "summary?threshold=-1"):
             with self.subTest(path=path):
                 self.assert_error(self.ask(path), "bad_request")
         self.assert_error(self.ask("accounts/NOBODY"), "account_not_found")

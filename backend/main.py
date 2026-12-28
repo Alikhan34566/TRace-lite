@@ -14,10 +14,12 @@ from fastapi import Depends, FastAPI, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 from backend import sessions
 from backend.config import (
-    LEVEL_RED, MAX_FILE_MB, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS, UPLOADS_PER_MINUTE,
+    LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS,
+    UPLOADS_PER_MINUTE,
 )
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
@@ -28,7 +30,12 @@ I18N = Path(__file__).resolve().parent.parent / "frontend" / "i18n"
 COOKIE = "trace_session"
 Score = Annotated[int, Query(ge=0, le=SCORE_MAX)]
 
-app = FastAPI(title="TRACE Lite")
+MAX_BODY = MAX_FILE_MB * 1024 * 1024 + 10_000  # запас на служебные строки формы вокруг файла
+SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY"}
+# Скрипты только свои, поэтому Cytoscape надо положить в проект. Стили в атрибутах нужны ему для графа
+PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+
+app = FastAPI(title="TRACE Lite", redoc_url=None)
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
 hits = Counter()  # (минута, адрес, загрузка ли) -> сколько запросов
 
@@ -45,12 +52,39 @@ def too_many(request):
     return hits[minute, address, uploading] > (UPLOADS_PER_MINUTE if uploading else REQUESTS_PER_MINUTE)
 
 
+async def refuse(request, status, code, headers=None, **details):
+    """Отказ до разбора файла. Тело читаем и сразу выбрасываем: иначе браузер вместо ответа покажет обрыв связи."""
+    try:
+        async for _ in request.stream():
+            pass
+    except ClientDisconnect:
+        pass
+    return JSONResponse({"code": code, **details}, status_code=status, headers=headers)
+
+
+async def answer(request, call_next):
+    if too_many(request):
+        return await refuse(request, 429, "too_many_requests", {"Retry-After": "60"})
+    if request.method == "POST":
+        size = request.headers.get("content-length")
+        if size is None:
+            return JSONResponse({"code": "bad_request"}, status_code=411)
+        if int(size) > MAX_BODY:  # иначе файл любого размера сначала целиком лёг бы на диск
+            sessions.save_skipped(request.cookies.get(COOKIE), None)
+            return await refuse(request, 400, "file_too_large", max_mb=MAX_FILE_MB)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def guard(request, call_next):
-    """Останавливает слишком частые запросы и отдаёт браузеру id сессии. Id здесь, а не в upload: при отказе в загрузке cookie тоже нужна."""
-    if too_many(request):  # до чтения файла, чтобы лишние загрузки ничего не стоили
-        return JSONResponse({"code": "too_many_requests"}, status_code=429, headers={"Retry-After": "60"})
-    response = await call_next(request)
+    """Проверяет запрос до разбора, ставит защитные заголовки и отдаёт браузеру id сессии.
+
+    Id здесь, а не в upload: при отказе в загрузке cookie тоже нужна.
+    """
+    response = await answer(request, call_next)
+    response.headers.update(SAFE_HEADERS)
+    if request.url.path != "/docs":  # эта страница берёт скрипты с чужого сайта
+        response.headers["Content-Security-Policy"] = PAGE_RULES
     if session_id := getattr(request.state, "session_id", None):
         # Render принимает HTTPS сам и передаёт запрос дальше по HTTP, поэтому смотрим и на заголовок
         secure = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
@@ -156,7 +190,7 @@ def top(session, rule):
 
 
 @app.get("/api/accounts")
-def accounts(session: Loaded, min_score: Score = 0, limit: Annotated[int, Query(ge=1)] = 50):
+def accounts(session: Loaded, min_score: Score = 0, limit: Annotated[int, Query(ge=1, le=MAX_ACCOUNTS_IN_ANSWER)] = 50):
     """Счета по убыванию оценки. Бонус и нижняя граница не бывают главной причиной: сами они ничего не объясняют."""
     found = [card for card in session.cards.values() if card["score"] >= min_score][:limit]
     return [{"account": card["account"], "score": card["score"], "level": card["level"],
