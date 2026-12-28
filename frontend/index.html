@@ -136,13 +136,20 @@
             </button>
           </div>
           <p id="trail-count" class="count"></p>
-          <p class="hint" data-i18n="ui/transfers_hint"></p>
+          <button type="button" id="path" class="path-button" data-icon="play" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M9 5v14M15 5v14"/><path class="play" d="M8 5l11 7-11 7z"/></svg>
+            <span id="path-label" data-i18n="path/show"></span>
+          </button>
+          <p id="path-hint" class="hint" data-i18n="ui/transfers_hint"></p>
         </div>
         <p id="trail-lead" class="trail-lead"></p>
         <fieldset id="roles" class="roles" hidden><legend data-i18n="ui/filter"></legend></fieldset>
         <div id="graph" class="graph" tabindex="0" role="application" data-i18n-label="ui/graph_label"></div>
         <p id="graph-cursor" class="sr-only" role="status"></p>
-        <p id="trail-note" class="note"></p>
+        <div id="trail-foot" class="trail-foot">
+          <p id="trail-note" class="note"></p>
+          <p id="path-caption" class="path-caption" role="status" hidden></p>
+        </div>
         <div id="transfers" class="transfers" hidden>
           <div class="transfers-head">
             <h3 id="transfers-title"></h3>
@@ -208,6 +215,9 @@
     <span><kbd>/</kbd> <span data-i18n="ui/key_command"></span></span>
     <span><kbd>G</kbd> <span data-i18n="ui/key_graph"></span></span>
     <span><kbd>T</kbd> <span data-i18n="ui/key_transfers"></span></span>
+    <span><kbd>P</kbd> <span data-i18n="ui/key_path"></span></span>
+    <span><kbd data-i18n="ui/space"></kbd> <span data-i18n="ui/key_pause"></span></span>
+    <span><kbd>←</kbd><kbd>→</kbd> <span data-i18n="ui/key_steps"></span></span>
     <span><kbd>Esc</kbd> <span data-i18n="ui/key_close"></span></span>
   </footer>
   </body>

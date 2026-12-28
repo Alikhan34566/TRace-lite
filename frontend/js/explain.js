@@ -6,7 +6,7 @@ import { lang, t } from "./i18n.js";
 import { errorText } from "./upload.js";
 
 const NAMES = { gemini: "Gemini", groq: "Groq" };
-let account = null, asked = 0;
+let account = null, asked = 0, playing = null;
 
 /** Виден один вид блока: wait, text или error. */
 function show(view) {
@@ -45,6 +45,7 @@ function draw({ text, steps_used, source }) {
   $("explain-text").replaceChildren(...pieces(splitSteps(text, steps_used)));
   $("explain-source").textContent = t("ui/explain_source", { source: NAMES[source] ?? t("ui/explain_template") });
   show("text");
+  markStep(playing); // текст пришёл посреди показа пути
 }
 
 export async function loadExplanation(next) {
@@ -72,6 +73,12 @@ export function clearExplanation() {
 /** Стрелка под мышью: плашки её шага в тексте. */
 export function hintStep(step) {
   for (const mark of $("explain-text").querySelectorAll("button")) mark.classList.toggle("hinted", Number(mark.dataset.step) === step);
+}
+
+/** «Показать путь»: плашки идущего шага. Класс свой, чтобы мышь его не сбрасывала. */
+export function markStep(step) {
+  playing = step;
+  for (const mark of $("explain-text").querySelectorAll("button")) mark.classList.toggle("playing", Number(mark.dataset.step) === step);
 }
 
 /** onStep(номер или null): мышь или фокус на плашке. */

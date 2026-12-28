@@ -56,6 +56,25 @@ class DemoTrailTest(unittest.TestCase):
             self.assertEqual(edge["step"], 1 if edge["to"] == "ACC79130" else 2)
         self.assertEqual(sum(edge["count"] for edge in found["edges"]), 34)
 
+    def test_ring_steps_for_the_caption(self):
+        steps = self.trail("ACC72141")["steps"]
+        ring = ["ACC16545", "ACC30496", "ACC39364", "ACC72141", "ACC29257"]
+        self.assertEqual([(one["step"], one["from"], one["to"]) for one in steps], [(n + 1, ring[n], ring[(n + 1) % 5]) for n in range(5)])
+        self.assertEqual([one["amount_kzt"] for one in steps], [3000000, 2950600, 2878043, 2848983, 2772265])
+        self.assertEqual([one.get("hours") for one in steps], [None, 7.8, 7.1, 6.0, 8.7])
+        self.assertEqual([one.get("loop_hours") for one in steps], [None] * 4 + [29.5])
+
+    def test_drop_steps_for_the_caption(self):
+        self.assertEqual(self.trail("ACC79130")["steps"], [
+            {"step": 1, "senders": 25, "to": "ACC79130", "amount_kzt": 2618000},
+            {"step": 2, "from": "ACC79130", "receivers": 5, "amount_kzt": 2487100, "hours": 1.7}])
+
+    def test_no_steps_without_numbers_on_arrows(self):
+        for account in [*list(self.data[2])[:60], "ACC96277"]:
+            found = self.trail(account)
+            self.assertEqual({one["step"] for one in found["steps"]}, {edge["step"] for edge in found["edges"]} - {None}, account)
+        self.assertEqual(self.trail("ACC28017")["steps"], [])
+
     def test_one_way_schemes(self):
         self.trail("ACC69617")
         self.assertEqual(self.roles["ACC69617"], "source")
@@ -97,6 +116,13 @@ class SmallTrailTest(unittest.TestCase):
                                          *fake_card("fan", ["4"], type="gather_scatter")["reasons"]]}
         steps = {(edge["from"], edge["to"]): edge["step"] for edge in self.trail(data, "B", card)["edges"]}
         self.assertEqual(steps, {("A", "B"): 1, ("B", "C"): 2, ("C", "A"): 3, ("X", "B"): None})
+
+    def test_dates_only_have_no_hours(self):
+        data = rows("1,2026-11-01,A,B,900000", "2,2026-11-02,B,C,900000", "3,2026-11-03,C,A,900000")
+        table, graph, cards = scored(data)
+        steps = trail(table, graph, cards, "B")["steps"]
+        self.assertEqual(len(steps), 3)
+        self.assertNotIn("hours", json.dumps(steps))
 
     def test_huge_trail_is_cut_and_counted(self):
         ids = [str(n) for n in range(300)]

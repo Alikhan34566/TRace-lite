@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { dateText, levelAt, money, number, reasonParts, shortName, shortReason, tileCounts, wholePoints } from "../../frontend/js/format.js";
+import { dateText, levelAt, money, number, loopCaption, reasonParts, shortName, shortReason, stepCaption, tileCounts, wholePoints } from "../../frontend/js/format.js";
 import { plural, t, useTexts } from "../../frontend/js/i18n.js";
 
 const texts = (lang) => JSON.parse(readFileSync(new URL(`../../frontend/i18n/${lang}.json`, import.meta.url)));
@@ -91,4 +91,19 @@ test("короткая метка", () => {
     const { short: all, ...rest } = texts(lang), main = Object.keys(rest).filter((key) => /^rule\.(?!bonus|floor)/.test(key));
     assert.deepEqual(main.filter((key) => !all[key]), []);
   }
+});
+
+test("подписи шагов для «Показать путь»", () => {
+  const ring = { step: 2, from: "ACC30496", to: "ACC39364", amount_kzt: 2950600, hours: 7.8 };
+  const collect = { step: 1, senders: 25, to: "ACC79130", amount_kzt: 2618000 }, last = { step: 5, from: "ACC29257", to: "ACC16545", amount_kzt: 1, loop_hours: 29.5 };
+  const handOut = { step: 2, from: "ACC79130", receivers: 5, amount_kzt: 2487100, hours: 1.7 };
+  const all = () => [stepCaption(ring), stepCaption(collect), stepCaption(handOut), loopCaption(last)].map(plain);
+  assert.deepEqual(all(), ["② ACC30496 → ACC39364 · 2 950 600 ₸ · через 7,8 ч", "① 25 отправителей → ACC79130 · 2 618 000 ₸",
+    "② ACC79130 → 5 получателей · 2 487 100 ₸ · обычно через 1,7 ч", "деньги вернулись к ACC16545 за 29,5 ч"]);
+  assert.equal(plain(stepCaption({ ...ring, hours: undefined })), "② ACC30496 → ACC39364 · 2 950 600 ₸");
+  assert.equal(loopCaption({ ...last, loop_hours: undefined }), "деньги вернулись к ACC16545");
+  assert.match(stepCaption({ ...ring, from: "KZ86125KZT5004100100-KZ86125KZT500410010" }), /^② KZ86125K…0010 → /);
+  useTexts(texts("kz"));
+  assert.ok(all().every((text) => !/[{}]|undefined|path\//.test(text)), all().join("\n"));
+  useTexts(texts("ru"));
 });

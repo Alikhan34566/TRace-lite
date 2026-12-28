@@ -8,6 +8,7 @@ import { closeRoles, closeTransfers, drawTrail, hintEdges, nextTransfers, redraw
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
+import { isPathOn, setSteps, stepPath, stopPath, togglePath } from "./path.js";
 import { letters, revealDossier, rollTiles, unfold } from "./motion.js";
 import { drawUpload, errorText, setUpUpload } from "./upload.js";
 
@@ -113,6 +114,7 @@ function openAccount(account) {
     revealDossier(card);
     drawLead();
     drawTrail(trail, card.reasons.length > 0, card.summary.counterparties);
+    setSteps(trail.steps);
     loadExplanation(card.account); // не ждём: LLM отвечает секунды
     $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
@@ -181,7 +183,7 @@ function onKey(event) {
   const field = event.target.matches("input"), button = event.target.matches("button, a, summary");
   if (event.key === "Escape") {
     if (field) { event.target.blur(); commandError(); }
-    else closeRoles() || closeTransfers() || closeAccount();
+    else stopPath() || closeRoles() || closeTransfers() || closeAccount();
   } else if (field) {
     return;
   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -192,6 +194,12 @@ function onKey(event) {
     $("command-input").select();
   } else if (event.code === "KeyG") {
     if (state.card) $("graph").focus();
+  } else if (event.code === "KeyP") {
+    if (state.card && !event.repeat) togglePath();
+  } else if (isPathOn() && event.code === "Space" && !button) {
+    if (!event.repeat) togglePath();
+  } else if (isPathOn() && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    stepPath(event.key === "ArrowRight" ? 1 : -1);
   } else if (event.code === "KeyT") {
     if (state.card) nextTransfers();
   } else {
@@ -201,7 +209,8 @@ function onKey(event) {
 }
 
 setUpUpload(() => attempt(openMain));
-setUpGraph(openAccount, hintStep);
+setUpGraph(openAccount, hintStep, stopPath);
+$("path").addEventListener("click", togglePath);
 setUpExplanation(hintEdges);
 addEventListener("keydown", onKey);
 $("list").addEventListener("click", ({ target }) => {
@@ -222,7 +231,7 @@ $("command").addEventListener("submit", (event) => {
   const account = $("command-input").value.trim();
   if (account) openAccount(account);
 });
-$("new-file").addEventListener("click", () => { allowBack(true); drawUpload({ part: "start" }); show("upload"); });
+$("new-file").addEventListener("click", () => { stopPath(); allowBack(true); drawUpload({ part: "start" }); show("upload"); });
 $("back").addEventListener("click", goBack);
 for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => attempt(() => useLang(button.dataset.lang)));
 for (const button of document.querySelectorAll(".retry")) button.addEventListener("click", () => attempt(again));

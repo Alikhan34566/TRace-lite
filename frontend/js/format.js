@@ -1,5 +1,5 @@
 /** Как показывать числа, даты, уровни и причины. */
-import { t } from "./i18n.js";
+import { plural, t } from "./i18n.js";
 
 const SPACE = "\u00a0"; // неразрывный: сумма не переносится посередине
 
@@ -73,3 +73,13 @@ export function splitSteps(text, steps) {
   }
   return parts;
 }
+
+/** Подпись шага под графом. Сторона, где счетов много, приходит числом: «25 отправителей». Часов нет, если в файле только даты. */
+export function stepCaption({ step, from, to, senders, receivers, amount_kzt, hours }) {
+  const side = (account, many, key) => (account ? shortName(account) : plural(key, many));
+  const when = hours && t(receivers ? "path/usually_after" : "path/after", { hours });
+  return [`${String.fromCharCode(0x245f + step)} ${side(from, senders, "path/senders")} → ${side(to, receivers, "path/receivers")}`, money(amount_kzt), when]
+    .filter(Boolean).join(" · ");
+}
+
+export const loopCaption = ({ to, loop_hours: hours }) => t(hours ? "path/returned" : "path/returned_no_time", { account: shortName(to), hours });

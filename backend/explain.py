@@ -87,14 +87,6 @@ def reason_numbers(reason, lang):
     return {name: value for name, value in found.items() if value is not None}
 
 
-def ring_steps(table, tx_ids):
-    """Переводы самого кольца. На стрелке графа могут быть и другие переводы между теми же счетами."""
-    found = table.set_index("tx_id").loc[tx_ids]  # порядок цепочки: по времени он теряется, если есть только даты
-    # Часы между шагами не даём: LLM писала их вместо часов транзита
-    return [{"step": n, "from": row.from_account, "to": row.to_account, "amount_kzt": round(row.amount_kzt)}
-            for n, row in enumerate(found.itertuples(), 1)]
-
-
 def place_in_ring(steps, account):
     """Что сделал в кольце именно этот счёт: само кольцо у всех его счетов одно и то же."""
     sent = next(step for step in steps if step["from"] == account)
@@ -118,7 +110,8 @@ def build_facts(session, account, lang):
     by_rule = {reason["rule"]: reason for reason in card["reasons"]}
     steps, links = [], []
     if "ring" in by_rule:
-        steps = ring_steps(session.table, by_rule["ring"]["tx_ids"])
+        # Часы между шагами не даём: LLM писала их вместо часов транзита
+        steps = [{name: value for name, value in step.items() if not name.endswith("hours")} for step in found["steps"]]
     elif by_rule.get("fan", {}).get("facts", {}).get("type") == "gather_scatter":
         steps = collect_steps(by_rule["fan"]["facts"], edges, account)
     else:

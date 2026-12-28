@@ -2,7 +2,7 @@
 from collections import Counter
 
 from backend.config import SCORE_CLEAR_SENDERS, TRAIL_MAX_ACCOUNTS, TRAIL_MAX_TRANSFERS, TRAIL_NEIGHBORS
-from backend.rules.base import by_time
+from backend.rules.base import by_time, dates_only
 
 
 def biggest_neighbors(graph, account):
@@ -44,6 +44,38 @@ def find_step(sender, receiver, account, rules, cycle):
     return None
 
 
+def ring_steps(table, tx_ids):
+    """Переводы самого кольца по порядку цепочки. На стрелке графа могут быть и другие переводы между теми же счетами."""
+    found = table.set_index("tx_id").loc[tx_ids]  # по времени порядок теряется, если есть только даты
+    steps = [{"step": n, "from": row.from_account, "to": row.to_account, "amount_kzt": round(row.amount_kzt)}
+             for n, row in enumerate(found.itertuples(), 1)]
+    if not dates_only(found):
+        times = found["timestamp"].tolist()
+        hours = lambda start, end: round((end - start).total_seconds() / 3600, 1)
+        for n in range(1, len(steps)):
+            steps[n]["hours"] = hours(times[n - 1], times[n])
+        steps[-1]["loop_hours"] = hours(times[0], times[-1])
+    return steps
+
+
+def collect_steps(facts, account):
+    """Сбор и раздача: два шага, стрелок в каждом много. hours — обычная пауза между ними."""
+    hand_out = {"step": 2, "from": account, "receivers": facts["receivers"], "amount_kzt": facts["amount_out_kzt"]}
+    if facts["median_delay_hours"] is not None:
+        hand_out["hours"] = facts["median_delay_hours"]
+    return [{"step": 1, "senders": facts["senders"], "to": account, "amount_kzt": facts["amount_in_kzt"]}, hand_out]
+
+
+def find_steps(table, reasons, account):
+    """Шаги для подписей «Показать путь». Номера те же, что на стрелках: их ставит find_step."""
+    by_rule = {reason["rule"]: reason for reason in reasons}
+    if "ring" in by_rule:
+        return ring_steps(table, by_rule["ring"]["tx_ids"])
+    if by_rule.get("fan", {}).get("facts", {}).get("type") == "gather_scatter":
+        return collect_steps(by_rule["fan"]["facts"], account)
+    return []
+
+
 def trail(table, graph, cards, account):
     """Переводы, за которые счёт получил баллы. Большой след обрезаем по сумме и говорим, сколько счетов скрыто."""
     reasons = cards[account]["reasons"]
@@ -77,5 +109,6 @@ def trail(table, graph, cards, account):
         "edges": [{"from": sender, "to": receiver, "step": find_step(sender, receiver, account, rules, cycle),
                    **edge, "total_kzt": round(edge["total_kzt"])}
                   for (sender, receiver), edge in edges.items() if sender in shown and receiver in shown],
+        "steps": find_steps(table, reasons, account),
         "hidden_accounts": len(names) - len(shown),
     }

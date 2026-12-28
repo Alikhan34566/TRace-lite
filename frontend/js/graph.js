@@ -4,6 +4,7 @@ import { fold, ringOrder } from "./fold.js";
 import { dateText, money, shortName } from "./format.js";
 import { plural, t } from "./i18n.js";
 import { revealTrail, stopTrail } from "./motion.js";
+import { TIMES } from "./player.js";
 
 const ROLES = ["source", "transit", "receiver", "victim", "normal"];
 const ROW = 62, COLUMN = 104; // меньше нельзя: подписи под узлами налезут друг на друга
@@ -11,8 +12,9 @@ const TIGHT = 78; // столбцы ближе уже не ставим: под�
 const SIDE = 44; // от края панели до середины крайнего узла: половина подписи и запас
 const ROOMY = 600, LARGEST = 1.35; // px: панель больше этого, и граф растёт вместе с ней, но не сильнее чем в 1,35 раза
 const READABLE = 12; // px: мельче подписи не сжимаем, дальше граф двигают мышью
-let cy, trail, edge, onOpen, onHint;
+let cy, trail, edge, onOpen, onHint, onChange;
 let hasReasons = false, partners = 0, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
+let placed = "", showing = false; // при каком размере разложен граф; идёт ли «Показать путь»
 
 const icon = (role) => `static/icons/${role}.svg`;
 const nameOf = (node) => (node.group ? t("ui/more_accounts", { size: node.size }) : shortName(node.account));
@@ -98,7 +100,9 @@ function clearSteps() {
 }
 
 function place() {
+  onChange();
   if (!cy || !cy.width()) return;
+  placed = `${cy.width()} ${cy.height()}`;
   const scale = Math.min(LARGEST, Math.max(1, Math.min(cy.width(), cy.height()) / ROOMY));
   const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail);
   cy.edges().removeClass("quiet").removeStyle("source-text-offset target-text-offset");
@@ -144,6 +148,12 @@ function style() {
     { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
     { selector: "edge.scatter", style: { label: "", "target-label": "data(step)", "target-text-offset": 34 } },
     { selector: "edge.quiet", style: { "source-label": "", "target-label": "" } },
+    // «Показать путь»: лишнее гаснет, шаг до своей очереди тише, пройденный сплошной и светлый
+    { selector: ".off", style: { opacity: 0.25 } },
+    { selector: ".off.fading", style: { "transition-property": "opacity", "transition-duration": `${TIMES.dim}ms`, "transition-timing-function": "ease-out" } },
+    { selector: "edge.path", style: { "text-background-color": css("--label") } },
+    { selector: "edge.running", style: { "line-opacity": 0 } }, // линию рисует слой под графом
+    { selector: "edge.lit", style: { width: 3, "line-style": "solid", "line-color": css("--text"), "target-arrow-color": css("--text"), "text-background-color": css("--text") } },
     { selector: "edge.opened, edge.hinted, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
   ];
 }
@@ -185,6 +195,7 @@ function filterRoles() {
 }
 
 function draw() {
+  onChange();
   stopTrail();
   cy?.destroy();
   at = -1;
@@ -232,6 +243,7 @@ function toggleAll() {
 const ends = (name) => (name.startsWith("group:") ? t("ui/group") : name);
 
 function drawTransfers(next, line) {
+  onChange();
   edge = next;
   cy.edges().removeClass("opened");
   line?.addClass("opened");
@@ -274,6 +286,7 @@ export function closeRoles() {
 
 /** Новый счёт: прошлые фильтр и раскрытие к нему не относятся. */
 export function drawTrail(next, scored = false, counterparties = 0) {
+  onChange();
   $("trail-empty").hidden = Boolean(next);
   $("trail").hidden = !next;
   closeTransfers();
@@ -302,12 +315,53 @@ export function hintEdges(step) {
   if (step) cy?.edges(`[step = ${step}]`).addClass("hinted");
 }
 
-export function setUpGraph(open, hint) {
+const pathOf = (line) => {
+  const [from, to, middle] = [line.sourceEndpoint(), line.targetEndpoint(), line.controlPoints()?.[0]];
+  return `M${from.x} ${from.y} ${middle ? `Q${middle.x} ${middle.y}` : "L"} ${to.x} ${to.y}`; // встречные стрелки изогнуты, остальные прямые
+};
+
+/** Готовит граф к показу пути. Всё, что отдаёт, в координатах графа: масштаб и сдвиг в viewport(). */
+export function openPath({ still, onMove }) {
+  stopTrail();
+  if (closeTransfers()) { cy.resize(); place(); } // таблица закрылась, графу досталось её место
+  closeRoles();
+  cy.edges().removeStyle("opacity line-dash-offset"); // граф мог ещё появляться
+  const path = cy.edges("[?step]"), rest = cy.elements().not(path).not(path.connectedNodes()).not(cy.getElementById(trail.account));
+  const of = (step) => path.filter((line) => line.data("step") === step && line.visible());
+  cy.batch(() => { path.addClass("path"); rest.addClass(still ? "off" : "off fading"); });
+  cy.autoungrabify(true);
+  cy.on("viewport", onMove);
+  showing = onMove;
+  return {
+    viewport: () => ({ ...cy.pan(), zoom: cy.zoom() }),
+    lines: (step) => of(step).map((line) => {
+      const node = line.target(), { x, y } = node.position();
+      return { d: pathOf(line), to: { id: node.id(), x, y, r: node.width() / 2 + (node.hasClass("opened") ? 11 : 6) } }; // у открытого счёта уже есть своя обводка
+    }),
+    show: (done, running) => cy.batch(() => path.forEach((line) => {
+      const step = line.data("step");
+      line.toggleClass("lit", step <= done).toggleClass("running", step === running);
+    })),
+  };
+}
+
+export function closePath() {
+  if (!cy || !showing) return;
+  cy.off("viewport", showing);
+  showing = false;
+  cy.autoungrabify(false);
+  cy.batch(() => cy.elements().removeClass("off fading path running lit"));
+}
+
+/** change: граф сейчас перерисуется или закроется, показ пути надо убрать. */
+export function setUpGraph(open, hint, change) {
   onOpen = open;
   onHint = hint;
+  onChange = change;
   $("layout").addEventListener("click", () => { free = !free; place(); });
   $("show-all").addEventListener("click", toggleAll);
   $("filter").addEventListener("click", () => {
+    onChange();
     if (closeRoles()) return;
     $("roles").hidden = false;
     $("filter").setAttribute("aria-expanded", true);
@@ -317,6 +371,7 @@ export function setUpGraph(open, hint) {
   $("graph").addEventListener("keydown", (event) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key], seen = cy.nodes().filter((node) => node.visible());
     if (!step && !(event.key === "Enter" && seen[at])) return;
+    if (showing && /Left|Right/.test(event.key)) return; // во время показа это шаги пути, их слушает main.js
     event.preventDefault();
     event.stopPropagation(); // иначе та же стрелка сдвинет и список
     if (!step) return openNode(seen[at]);
@@ -325,5 +380,8 @@ export function setUpGraph(open, hint) {
     seen[at].addClass("cursor");
     $("graph-cursor").textContent = `${seen[at].data("label")}, ${t(`roles/${seen[at].data("role")}`)}`;
   });
-  new ResizeObserver(() => { cy?.resize(); if (trail) place(); }).observe($("graph"));
+  new ResizeObserver(() => {
+    cy?.resize();
+    if (trail && cy && placed !== `${cy.width()} ${cy.height()}`) place();
+  }).observe($("graph"));
 }
