@@ -54,6 +54,7 @@
   "rule.account_age.dormant_small": "Спящий счёт: перерыв (дней: {gap_days}), в нём только мелкие операции (количество: {small_ops}), после него оборот за неделю {amount_million} млн ₸",
   "rule.spike.reason": "Рост оборота: за неделю с {week_text} больше обычного (×{ratio_text}), {turnover_million} млн ₸ вместо {baseline_text} ₸",
   "rule.bonus.reason": "Совпали разные признаки: {groups}",
+  "rule.floor.drop": "Сбор и быстрая раздача: получил деньги от многих людей (отправителей: {senders}) и почти всё быстро раздал (получателей: {receivers}), оценка не ниже {min_score}",
   "rule.floor.structuring": "Дробление очень явное, счёт нужно проверить даже без других признаков: оценка не ниже {min_score}",
   "rule.floor.account_age": "Новый или спящий счёт сразу получил деньги от многих людей (отправителей: {senders}), его нужно проверить: оценка не ниже {min_score}",
   "rule.propagation.reason": "{share_percent}% входящих денег пришло от счёта {source} с оценкой {source_score}",

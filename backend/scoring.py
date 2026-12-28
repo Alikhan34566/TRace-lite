@@ -1,11 +1,11 @@
-"""Общая оценка счёта 0–100: сумма правил, бонус за разные группы признаков, не меньше жёлтого при явном признаке,
+"""Общая оценка счёта 0–100: сумма правил, бонус за разные группы признаков, нижняя граница при явном признаке,
 риск от красного соседа.
 """
 from collections import defaultdict
 
 from backend.config import (
-    LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_CLEAR_SENDERS, SCORE_GROUP_BONUS,
-    SCORE_GROUPS, SCORE_MAX, WEIGHTS,
+    LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_CLEAR_SENDERS, SCORE_DROP_TRANSIT,
+    SCORE_GROUP_BONUS, SCORE_GROUPS, SCORE_MAX, WEIGHTS,
 )
 from backend.rules.account_age import find_account_age
 from backend.rules.base import make_result, operations
@@ -46,14 +46,27 @@ def is_clear(reason):
     return reason["rule"] == "account_age" and reason["facts"].get("senders", 0) >= SCORE_CLEAR_SENDERS
 
 
+def is_drop(fan, transit):
+    """Собрал от многих и почти всё быстро раздал."""
+    return (fan is not None and transit is not None and fan["facts"].get("type") == "gather_scatter"
+            and transit["points"] >= SCORE_DROP_TRANSIT * WEIGHTS["transit"])
+
+
 def floor_reason(reasons):
-    """Сколько не хватает до жёлтого счёту с явным признаком, или None."""
-    missing = round(LEVEL_YELLOW - sum(reason["points"] for reason in reasons), 1)
-    clear = next(filter(is_clear, reasons), None)
-    if clear is None or missing <= 0:
+    """Сколько не хватает явному дропу до красного, а другому явному признаку до жёлтого, или None."""
+    by_rule = {reason["rule"]: reason for reason in reasons}
+    if is_drop(by_rule.get("fan"), by_rule.get("transit")):
+        name, min_score = "drop", LEVEL_RED
+        facts = {key: by_rule["fan"]["facts"].get(key) for key in ("senders", "receivers")}
+    elif clear := next(filter(is_clear, reasons), None):
+        name, min_score, facts = clear["rule"], LEVEL_YELLOW, {"senders": clear["facts"].get("senders")}
+    else:
         return None
-    return {"rule": "floor", "points": missing, "reason_key": f"rule.floor.{clear['rule']}",
-            "facts": {"min_score": LEVEL_YELLOW, "senders": clear["facts"].get("senders")}, "tx_ids": []}
+    missing = round(min_score - sum(reason["points"] for reason in reasons), 1)
+    if missing <= 0:
+        return None
+    return {"rule": "floor", "points": missing, "reason_key": f"rule.floor.{name}",
+            "facts": {"min_score": min_score, **facts}, "tx_ids": []}
 
 
 def passed_risk(graph, scores):
@@ -113,4 +126,9 @@ def score_accounts(table, graph, results):
         if before.get(account, 0) < LEVEL_YELLOW:
             score = min(score, PROPAGATION_LOW_MAX)
         cards[account] = {"account": account, "score": score, "level": level(score), "reasons": own, "summary": summary}
+    # Показываем итоговую оценку источника, как в его карточке: сам он мог тоже получить риск
+    for card in cards.values():
+        for reason in card["reasons"]:
+            if reason["rule"] == "propagation":
+                reason["facts"]["source_score"] = cards[reason["facts"]["source"]]["score"]
     return dict(sorted(cards.items(), key=lambda pair: (-pair[1]["score"], pair[0])))

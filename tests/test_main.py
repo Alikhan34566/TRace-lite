@@ -203,6 +203,9 @@ class UploadTest(unittest.TestCase):
             self.assertIn("X, Y", texts["rule.bonus.reason"].format(groups="X, Y"))
             self.assertIn("40", texts["rule.floor.structuring"].format(min_score=40, senders=None))
             self.assertIn("12", texts["rule.floor.account_age"].format(min_score=40, senders=12))
+            text = texts["rule.floor.drop"].format(min_score=70, senders=25, receivers=5)
+            for part in ("70", "25", "5)"):
+                self.assertIn(part, text)
             text = texts["rule.propagation.reason"].format(source="ACC1", share_in=0.6, source_score=80, share_percent=60)
             for part in ("ACC1", "60%", "80"):
                 self.assertIn(part, text)

@@ -63,6 +63,23 @@ class SumTest(unittest.TestCase):
         self.assertEqual((found(10)["score"], found(10)["reasons"][0]["points"]), (40, 33.4))
         self.assertEqual(found(10)["reasons"][0]["reason_key"], "rule.floor.account_age")
 
+    def test_clear_drop_is_red_without_other_signals(self):
+        def found(kind="gather_scatter", **rules):
+            return cards({"X": rules}, facts={"type": kind, "senders": 25, "receivers": 5})["X"]
+        card = found(transit=29.2, fan=11.7)
+        self.assertEqual((card["score"], card["level"]), (70, "red"))
+        self.assertEqual(card["reasons"][1], {
+            "rule": "floor", "points": 29.1, "reason_key": "rule.floor.drop",
+            "facts": {"min_score": 70, "senders": 25, "receivers": 5}, "tx_ids": []})
+        # Транзит от 22,5 балла сильный: ушло 90% и больше
+        self.assertEqual(found(transit=22.5, fan=10)["score"], 70)
+        self.assertEqual(found(transit=22.4, fan=10)["score"], 32)
+        self.assertEqual(found(kind="fan_in", transit=30, fan=10)["score"], 40)
+        self.assertEqual(found(transit=30)["score"], 30)
+        # Явный дроп важнее границы 40 за дробление и не портит оценку выше 70
+        self.assertEqual(found(transit=25, fan=10, structuring=25)["score"], 80)
+        self.assertNotIn("floor", [r["rule"] for r in found(transit=25, fan=10, structuring=25)["reasons"]])
+
     def test_floor_is_not_added_to_a_high_score(self):
         card = cards({"X": {"structuring": 25, "ring": 21}})["X"]
         self.assertEqual((card["score"], [r["rule"] for r in card["reasons"]]), (66, ["structuring", "ring", "bonus"]))
@@ -155,6 +172,13 @@ class PropagationTest(unittest.TestCase):
         found = cards({"S": {"transit": 80}, "X": {"transit": 95}}, (0, "S", "X", 500), (1, "X", "S", 500))
         self.assertEqual((found["S"]["score"], found["X"]["score"]), (95, 100))
 
+    def test_reason_shows_the_same_source_score_as_its_card(self):
+        # S сам получил риск от X: 80 до передачи, 95 после. Баллы X от этого не меняются.
+        found = cards({"S": {"transit": 80}, "X": {"transit": 70}}, (0, "S", "X", 500), (1, "X", "S", 500))
+        reason = next(r for r in found["X"]["reasons"] if r["rule"] == "propagation")
+        self.assertEqual((reason["facts"]["source_score"], reason["points"]), (found["S"]["score"], 15.0))
+        self.assertEqual(found["S"]["score"], 95)
+
 
 class ScoringDemoTest(unittest.TestCase):
     @classmethod
@@ -171,6 +195,13 @@ class ScoringDemoTest(unittest.TestCase):
         self.assertEqual(self.cards[self.main["drop"][0]]["level"], "red")
         # Первый счёт кольца сработал только в одном правиле, поэтому жёлтый
         self.assertEqual([self.cards[account]["level"] for account in self.main["ring"]], ["yellow"] + ["red"] * 4)
+
+    def test_drop_stays_red_when_the_file_starts_during_its_pause(self):
+        table = self.table[self.table["timestamp"] >= "2026-11-11"].reset_index(drop=True)
+        graph = build_graph(table)
+        found = score_accounts(table, graph, run_rules(table, graph))
+        self.assertEqual({account for account, card in found.items() if card["level"] == "red"},
+                         {self.main["drop"][0], *self.main["ring"][1:]})
 
     def test_honest_accounts_are_not_red(self):
         red = {account for account, card in self.cards.items() if card["level"] == "red"}
