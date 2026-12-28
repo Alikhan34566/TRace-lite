@@ -1,4 +1,5 @@
 """Запуск из корня проекта: python -m unittest tests.test_main"""
+import csv
 import functools
 import io
 import json
@@ -376,6 +377,20 @@ class HttpTest(unittest.TestCase):
         self.assertEqual([line.split(";")[2:] for line in lines], [
             ["1", "2026-11-01", "'=HYPERLINK(1)", "'=HYPERLINK(1)", "5"], ["2", "2026-11-01", "'@a", "B", "-500"],
             ["3", "2026-11-01", "A", "B", "'+5+1"]])
+
+    def test_formula_inside_a_cell_does_not_run_either(self):
+        # Excel в другой стране делит строку по запятой или табуляции, и середина поля становится началом ячейки
+        fields = ["x,=1+1", "x,=cmd|' /C calc'!A0", "x\t=1+1", "x\n=1+1", "x, =1+1", 'x,"=1+1"', "x,@SUM(1)", "x;=1+1", " =1+1"]
+        out = io.StringIO()
+        csv.writer(out).writerows([["tx_id", "timestamp", "from_account", "to_account", "amount"],
+                                   *([n, "2026-11-01", "A", field, "-1,50"] for n, field in enumerate(fields))])
+        self.ask("upload", out.getvalue())
+        text = self.ask("skipped")[1].decode("utf-8-sig")
+        for delimiter in ";,\t":
+            cells = [cell for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter) for cell in row]
+            with self.subTest(delimiter=delimiter):
+                self.assertEqual([cell for cell in cells if cell.strip()[:1] in tuple("=+@")], [])
+        self.assertEqual(text.count(";-1,50"), len(fields))  # отрицательную сумму не портим
 
     def test_skipped_rows_can_be_downloaded_even_after_refusal(self):
         header = "tx_id,timestamp,from_account,to_account,amount"

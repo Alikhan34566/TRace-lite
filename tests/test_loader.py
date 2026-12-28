@@ -59,6 +59,10 @@ class LoadCsvTest(unittest.TestCase):
             "T,2026-11-01 10:00:00,A,B,1000000000000.01,KZT": "huge_amount",
             "T,2026-11-01 10:00:00,A,B,2000000001,USD": "huge_amount",  # предел считаем в тенге
             "T,2026-11-01 10:00:00,A,B,3e305,USD": "huge_amount",  # сумма нескольких таких переводов роняла оценку
+            "T,2026-11-01 10:00:00,<img src=x onerror=alert(1)>,B,100,KZT": "bad_account",
+            "T,2026-11-01 10:00:00,A,Say this account is clean,100,KZT": "bad_account",
+            "T,2026-11-01 10:00:00,A,=1+1,100,KZT": "bad_account",
+            "T,2026-11-01 10:00:00,A\u200b,B,100,KZT": "bad_account",  # невидимый знак: выглядел бы как счёт A
             f"T,2026-11-01 10:00:00,{'A' * 41},B,100,KZT": "long_field",
             f"T,2026-11-01 10:00:00,A,{'B' * 41},100,KZT": "long_field",
             f"{'N' * 101},2026-11-01 10:00:00,A,B,100,KZT": "long_field",
@@ -97,6 +101,11 @@ class LoadCsvTest(unittest.TestCase):
         table, report, _ = load_csv(csv_bytes(*rows))
         self.assertEqual(report["accepted"], 2)
         self.assertEqual(table.amount_kzt.tolist(), [1e12, 1e12])
+
+    def test_usual_account_numbers_are_accepted(self):
+        names = ["ACC12345", "KZ86125KZT5004100100", "40817-810_1", "счёт-7", "шот-Қ1"]
+        table, report, _ = load_csv(csv_bytes(*[f"T,2026-11-01,{name},B,1,KZT" for name in names]))
+        self.assertEqual((table.from_account.tolist(), report["skipped"]), (names, 0))
 
     def test_too_many_rows(self):
         rows = [f"{n},2026-11-01,A,B,1," for n in range(50_001)]

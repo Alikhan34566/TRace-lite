@@ -126,10 +126,13 @@ def upload(file: UploadFile, request: Request):
 
 
 def safe_cell(value):
-    """Excel выполняет ячейку, которая начинается с =, +, - или @. Апостроф это отключает, числа не трогаем."""
-    if value[:1] in tuple("=+-@\t\r") and not re.fullmatch(r"[+-][\d\s.,]+", value):
-        return "'" + value
-    return value
+    """Excel выполняет ячейку, которая начинается с =, +, - или @. Апостроф это отключает, числа не трогаем.
+
+    Ставим его и в середине поля после , ; табуляции и новой строки: Excel с другим разделителем начнёт там новую ячейку.
+    """
+    if re.fullmatch(r"[+-][\d\s.,]+", value):
+        return value
+    return re.sub(r'(^|[,;\t\r\n])(?=[\s"]*[=+\-@])', r"\1'", value)
 
 
 @app.get("/api/skipped")

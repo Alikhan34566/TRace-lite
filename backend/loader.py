@@ -14,7 +14,7 @@ from backend.config import (
 
 REQUIRED = ["tx_id", "timestamp", "from_account", "to_account", "amount"]
 REASONS = ("bad_row", "duplicate_tx", "empty_amount", "bad_amount", "negative_amount", "huge_amount", "bad_date",
-           "empty_tx_id", "empty_account", "long_field", "self_transfer", "unknown_currency")
+           "empty_tx_id", "empty_account", "long_field", "bad_account", "self_transfer", "unknown_currency")
 
 
 class LoadError(Exception):
@@ -118,6 +118,8 @@ def load_csv(data):
         (table["from_account"] == "") | (table["to_account"] == ""),
         (table["tx_id"].str.len() > MAX_TX_ID_CHARS) | (table["from_account"].str.len() > MAX_ACCOUNT_CHARS)
         | (table["to_account"].str.len() > MAX_ACCOUNT_CHARS),
+        # Номер попадёт на страницу и в запрос к LLM, поэтому ни разметки, ни фраз в нём быть не должно
+        ~(table["from_account"].str.fullmatch(r"[\w-]+") & table["to_account"].str.fullmatch(r"[\w-]+")),
         table["from_account"] == table["to_account"],
         ~table["currency"].isin(list(RATES)),
     ], REASONS[2:], default="")
