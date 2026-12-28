@@ -9,7 +9,7 @@ MONEY_FROM = 1000  # такое число без единицы измерен�
 
 # Корни, а не слова целиком: так ловятся все падежи
 FORBIDDEN = re.compile(r"мошен|соучаст|преступ|винов|\bвин(?:а|ы|е|у|ой)\b|блокир|отмыв|отмыт|украл|украд|краж|незаконн|обнал|террор|полици"
-                       r"|замор[оа]|\bчист(?:ый|ая|ое|ого|ым|ой|о|а)?\b|\bне (?:нужн|треб)"
+                       r"|замор[оа]|аферист|жулик|криминал|винен|обман|нарушител|\bвор(?:а|ы|у|ом|ов)?\b|\bчист(?:ый|ая|ое|ого|ым|ой|о|а)?\b|\bне (?:нужн|треб)"
                        r"|алая[қғ]|қылмыс|кінә|сыбайлас|бұғатта|ұрла|ұрлы|жылыстат|тоқтат|\bтаза\b|қажеті жоқ")
 
 UNIT = (r"(?:\s*(?P<percent>%|процент|пайыз)|\s*(?P<hours>ч\b|час|сағ)|\s*(?P<days>дн[еяйи]|день|күн)"
@@ -41,7 +41,24 @@ RING = re.compile(r"кольц|\bкруг(?:а|у|ом|е)?\b|тұйық")
 NEAR = 60  # знаков от глагола до счёта
 
 KZ_LETTERS = set("әғқңөұүһі")
-STEP_LISTS = re.compile(r"шаг\w*\s+(\d{1,2}(?:\s*(?:,|и|–|-)\s*\d{1,2})*)(?![\d ]*\d)|(\d{1,2})\s*-?\s*қадам")
+RU_IN_KZ = re.compile(r"\b(?:это|и|на|в|с|что|или|для|по|из|похоже|деньги|счет\w*|подозрительн\w*)\b")  # «не» есть и в казахском
+STEP_LISTS = re.compile(r"шаг\w*\s+(?:№\s*|с\s+)?(\d{1,2}(?:\s*(?:,|и|по|–|-)\s*\d{1,2})*)(?![\d ]*\d)"
+                        r"|(?<![\d,.])(\d{1,2})(?:\s*-\s*[а-яі]{1,3})?\s*-?\s*(?:шаг|қадам)")
+STEP_MARK = re.compile(r"(?<![\d,.])(\d{1,2})\)")  # «4)» и «(4)»
+ORDINALS = ("перв|бірінш", "втор|екінш", "трет|үшінш", "четверт|төртінш", "пят|бесінш", "шест|алтынш", "седьм|жетінш",
+            "восьм|сегізінш", "девят|тоғызынш", "десят|онынш")
+ORDINAL_STEPS = re.compile("|".join(rf"(?P<n{n}>\b(?:{form})\w*\s+(?=шаг|қадам))" for n, form in enumerate(ORDINALS, 1)))
+
+# Чего в фактах не бывает: числа там в часах, днях, штуках, процентах и тенге
+OTHER_UNITS = re.compile(r"доллар|рубл|\bевро\b|\b(?:usd|eur|rub)\b|[$€₽£]|\d\s*-?\s*(?:мин(?:ут|\b)|сек(?:унд|\b)|недел|месяц|мес\b|лет\b|год|сут(?:ок|к)"
+                         r"|апта|ай(?:да|дан|ға)?\b|жыл(?!дам)|тәулік)")
+MONTHS = ("январ|қаңтар", "феврал|ақпан", "март|наурыз", "апрел|сәуір", "ма[йя]|мамыр", "июн|маусым", "июл|шілде", "август|тамыз",
+          "сентябр|қыркүйек", "октябр|қазан", "ноябр|қараша", "декабр|желтоқсан")
+WORD_DATES = re.compile(r"(?:(?P<before>\d{4})\s+жыл\w*\s+)?\b(?P<day>\d{1,2})\s+(?:" + "|".join(rf"(?P<m{n}>(?:{form})\w*)" for n, form in enumerate(MONTHS, 1))
+                        + r")(?:\s+(?P<after>\d{4})(?:\s*(?:год\w*|г\b\.?|жыл\w*))?)?")
+
+# Буквы двух алфавитов в одном слове или буквы через пробел: так прячут запрещённое слово
+HIDDEN_WORD = re.compile(r"[a-z][а-яәғқңөұүһі]|[а-яәғқңөұүһі][a-z]|(?<!\w)(?:[^\W\d_][\s.-]+){4,}[^\W\d_](?!\w)")
 
 
 def expand(match):
@@ -146,7 +163,22 @@ def right_language(text, lang):
     if lang == "ru":
         return not KZ_LETTERS.intersection(letters)
     # Каждое предложение отдельно: иначе прошёл бы казахский текст с русским хвостом
-    return all(KZ_LETTERS.intersection(part.casefold()) for part in sentences(text))
+    return all(KZ_LETTERS.intersection(part.casefold()) for part in sentences(text)) and not RU_IN_KZ.search(text.casefold())
+
+
+def marked_steps(text):
+    """Номера вида «4)» и «(4)». В «(отправителей: 25)» скобка закрывает фразу, это не номер."""
+    for match in STEP_MARK.finditer(text):
+        before = text[:match.start()]
+        if before.endswith("(") or before.rfind("(") <= before.rfind(")"):
+            yield int(match[1])
+
+
+def wrong_word_date(match, dates):
+    """«22 ноября 2026»: день и месяц должны быть в фактах, год тоже, если он назван."""
+    month = next(int(name[1:]) for name, found in match.groupdict().items() if found and name[0] == "m")
+    start, year = f"{int(match['day']):02}.{month:02}.", match["before"] or match["after"] or ""
+    return not any(date.startswith(start) and date.endswith(year) for date in dates)
 
 
 def problem(text, facts, lang):
@@ -161,25 +193,34 @@ def problem(text, facts, lang):
     rest = re.sub(rf"(?<![\w-])(?:{names})(?![A-Za-z0-9_]|-[A-Za-z0-9])", "@", text)
     if re.search(r"[A-Za-z]+-?\d", rest):
         return "unknown account"
+    if HIDDEN_WORD.search(rest.casefold()):
+        return "mixed letters"
     if re.search(r"[A-Za-z]{4,}|[A-Za-z]_|_[A-Za-z]", rest):  # имя поля из данных или чужой язык
         return "foreign word"
 
     steps = {step["step"] for step in facts["steps"]}
-    listed = [int(number) for match in STEP_LISTS.finditer(rest.casefold()) for number in re.findall(r"\d+", match.group())]
-    for step in (*steps_in(rest), *listed):
+    counted = ORDINAL_STEPS.sub(lambda match: f"{match.lastgroup[1:]} ", rest.casefold().replace("ё", "е"))
+    listed = [int(number) for match in STEP_LISTS.finditer(counted) for number in re.findall(r"\d+", match.group())]
+    for step in (*steps_in(rest), *listed, *marked_steps(counted)):
         if step not in steps:
             return f"unknown step {step}"
-    plain = STEP_LISTS.sub(" ", re.sub(f"[{CIRCLES}]", " ", rest.casefold().replace("ё", "е")))
+    plain = STEP_LISTS.sub(" ", re.sub(f"[{CIRCLES}]", " ", counted))
+    plain = re.sub(r"между двумя(?= счет)", "между", plain)  # отправитель и получатель, а не число счетов в схеме
 
     for date in re.findall(r"\d{1,2}\.\d{1,2}\.\d{4}", plain):
         if date not in dates:
             return f"unknown number {date}"
         plain = plain.replace(date, " ")
+    if wrong := next((match for match in WORD_DATES.finditer(plain) if wrong_word_date(match, dates)), None):
+        return f"unknown number {wrong['day']}"
+    plain = WORD_DATES.sub(" ", plain)
     if found := SHARES.search(plain) or next((char for char in plain if unicodedata.category(char) in ("No", "Nl")), None):
         return f"unknown number {found if isinstance(found, str) else found.group()}"
     plain = WORDS[lang].sub(lambda match: str(VALUES[lang][int(match.lastgroup[1:])]), plain)
     if (wrong := unknown_number(plain, numbers)) is not None:
         return f"unknown number {wrong}"
+    if found := OTHER_UNITS.search(plain):
+        return f"unknown unit {found.group()}"
 
     if not MIN_SENTENCES <= len(sentences(rest)) <= MAX_SENTENCES or len(text) > MAX_CHARS:
         return "length"
