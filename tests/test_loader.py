@@ -1,6 +1,7 @@
 """Запуск из корня проекта: python -m unittest tests.test_loader"""
 import json
 import unittest
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -95,6 +96,13 @@ class LoadCsvTest(unittest.TestCase):
         # 10**18 долларов не помещается в целое число после пересчёта в тенге
         _, report, _ = load_csv(csv_bytes("1,2026-11-01,A,B,1000000000000000000,USD", *[GOOD] * 9))
         self.assertEqual(report["reasons"], {"huge_amount": 1})
+
+    def test_huge_amounts_are_skipped_without_warnings(self):
+        rows = [f"T,2026-11-01,A,B,{amount},USD" for amount in ("3e305", "-3e305", "1e308", "-1e308")]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _, report, _ = load_csv(csv_bytes(*rows, *[GOOD] * 16))
+        self.assertEqual(report["reasons"], {"huge_amount": 1, "negative_amount": 1, "bad_amount": 2})
 
     def test_values_exactly_at_the_limits_are_accepted(self):
         rows = [f"{'N' * 100},2026-11-01,{'A' * 40},{'B' * 40},1000000000000,KZT", "2,2026-11-01,A,B,2000000000,USD"]

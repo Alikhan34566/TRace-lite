@@ -105,7 +105,8 @@ def load_csv(data):
         table["currency"] = ""
     table["currency"] = table["currency"].str.upper().replace("", "KZT")
     amount, when = parse_amounts(table["amount"]), parse_dates(table["timestamp"])
-    amount_kzt = (amount * table["currency"].map(RATES)).round(2)
+    # clip: огромные суммы отклоним ниже, но при округлении они переполнились бы
+    amount_kzt = (amount * table["currency"].map(RATES)).clip(-1, 2 * MAX_AMOUNT_KZT).round(2)
 
     # Берётся первая подходящая причина, поэтому сумма причин равна числу пропущенных строк.
     reason = np.select([
