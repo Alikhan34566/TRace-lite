@@ -92,7 +92,7 @@ function clearSteps() {
     let offset = 34;
     for (let next = 14; next < length - start - far.width() / 2 - 14; next += 4) if (free(next) && (!free(offset) || Math.abs(next - 34) < Math.abs(offset - 34))) offset = next;
     const fits = free(offset); // места нет совсем: обрывок цифры хуже, чем её отсутствие
-    edge.style({ [`${side}-text-offset`]: offset, [`${side}-label`]: fits ? edge.data("step") : "" });
+    edge.style(`${side}-text-offset`, offset).toggleClass("quiet", !fits);
     if (fits) busy.push(boxAt(offset));
   }
 }
@@ -101,7 +101,7 @@ function place() {
   if (!cy || !cy.width()) return;
   const scale = Math.min(LARGEST, Math.max(1, Math.min(cy.width(), cy.height()) / ROOMY));
   const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail);
-  cy.edges().removeStyle("source-label target-label source-text-offset target-text-offset");
+  cy.edges().removeClass("quiet").removeStyle("source-text-offset target-text-offset");
   cy.edges("[step > 1]").toggleClass("scatter", free && !ring.length); // в свободном виде цифры у края: в центре им тесно
   if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 16, nodeRepulsion: 9000, idealEdgeLength: 90, nodeDimensionsIncludeLabels: true }).run();
   else {
@@ -143,6 +143,7 @@ function style() {
     // Много отправителей к одному счёту: цифра у отправителя, иначе посередине они налезают друг на друга
     { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
     { selector: "edge.scatter", style: { label: "", "target-label": "data(step)", "target-text-offset": 34 } },
+    { selector: "edge.quiet", style: { "source-label": "", "target-label": "" } },
     { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
   ];
 }

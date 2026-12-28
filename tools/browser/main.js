@@ -50,7 +50,17 @@ async page => {
   const readable = () => page.evaluate(() => { const cy = document.getElementById("graph")._cyreg.cy, b = cy.nodes().renderedBoundingBox(); return cy.zoom() * parseFloat(cy.nodes()[0].style("font-size")) >= 11.9 && b.x1 > -2 && b.y1 > -2 && b.x2 < cy.width() + 2 && b.y2 < cy.height() + 2; });
   await page.click("#show-all"); await page.waitForTimeout(300); ok("все счета: подписи от 12 px и в панели", await readable()); await shot("all");
   await page.click("#layout"); await page.waitForTimeout(300); ok("свободный вид: подписи от 12 px и в панели", await readable()); await shot("free");
-  ok("номера шагов: видно не меньше 25 из 30", await page.evaluate(() => { const lines = document.getElementById("graph")._cyreg.cy.edges(".gather, .scatter"); return lines.length === 30 && lines.filter(e => e.style(e.hasClass("gather") ? "source-label" : "target-label")).length >= 25; }));
+  const steps = await page.evaluate(() => {
+    const cy = document.getElementById("graph")._cyreg.cy, circles = cy.nodes().map(n => ({ ...n.position(), r: n.width() / 2 })); let seen = 0, cut = 0;
+    for (const e of cy.edges(".gather, .scatter")) {
+      const side = e.hasClass("gather") ? "source" : "target", a = e[side](), p = a.position(), q = (side === "source" ? e.target() : e.source()).position();
+      if (!e.style(side + "-label")) continue;
+      const part = (a.width() / 2 + 6 + parseFloat(e.style(side + "-text-offset"))) / Math.hypot(q.x - p.x, q.y - p.y), x = p.x + (q.x - p.x) * part, y = p.y + (q.y - p.y) * part;
+      seen += 1; if (circles.some(c => x - 7 < c.x + c.r && x + 7 > c.x - c.r && y - 9 < c.y + c.r && y + 9 > c.y - c.r)) cut += 1;
+    }
+    return { seen, cut };
+  });
+  ok(`номера шагов: видно ${steps.seen} из 30, срезано узлами ${steps.cut}`, steps.seen >= 25 && steps.cut === 0);
   await page.fill("#command-input", "ACC79130"); await page.keyboard.press("Enter"); await page.waitForTimeout(600);
   await page.keyboard.press("g"); ok("G фокус на граф", await page.evaluate(() => document.activeElement.id === "graph"));
   await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); const seen = await text("graph-cursor");
