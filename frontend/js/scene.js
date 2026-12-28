@@ -1,9 +1,9 @@
-/** Экран загрузки: хромированные монеты связаны, как счета. Слева отправители, в центре счёт, справа получатели. */
+/** Экран загрузки: монеты связаны, как счета. Слева отправители, справа получатели, в центре щит проверяет деньги. */
 import { $, css } from "./dom.js";
 import { isStill } from "./motion.js";
 
 const CENTER = 4;
-// Место в пространстве, радиус и начальный поворот. Большая монета — счёт, через который прошли деньги
+// Место в пространстве, радиус и начальный поворот. Середина: щит, а если 3D недоступно, большая монета
 const COINS = [
   { x: -2.5, y: -1.25, z: 0.5, r: 0.26, turn: 0.4 }, { x: -2.9, y: -0.2, z: -0.5, r: 0.2, turn: 1.3 },
   { x: -2.45, y: 0.85, z: 0.7, r: 0.3, turn: 2.2 }, { x: -1.5, y: 1.7, z: -0.4, r: 0.22, turn: 0.9 },
@@ -14,6 +14,8 @@ const LINKS = COINS.flatMap((_, n) => (n < CENTER ? [[n, CENTER]] : n > CENTER ?
 const CHROME = [[0, "#141B26"], [0.12, "#8E9CB0"], [0.22, "#F6FAFF"], [0.36, "#5C6B80"], [0.5, "#1D2735"], [0.62, "#AEBBCB"], [0.74, "#FFFFFF"], [0.86, "#67778D"], [1, "#0F1620"]];
 const FONT = css("--sans"), ACCENT = css("--accent");
 const canvas = $("scene"), context = canvas.getContext("2d");
+const shieldCanvas = $("shield");
+let shield = null, shieldFailed = false, passed = 0, pointer = { x: 0, y: 0 }, lean = { x: 0, y: 0 };
 let size = { width: 0, height: 0 }, frame = 0, was = 0, time = 0, speed = 1, wanted = 1;
 
 function metal(x0, y0, x1, y1, shift = 0) {
@@ -66,8 +68,11 @@ function drawCoin({ x, y, r, normal }) {
   context.restore();
 }
 
+const unitOf = ({ width, height }) => Math.min(width * 0.115, height * 0.185);
+const shieldSide = () => Math.round(unitOf(size) * 3.9);
+
 function draw() {
-  const { width, height } = size, unit = Math.min(width * 0.115, height * 0.185);
+  const { width, height } = size, unit = unitOf(size);
   const middle = { x: width * (width > 1100 ? 0.69 : 0.5), y: height * 0.47 }, sway = 0.12 + Math.sin(time * 0.35) * 0.42;
   const coins = COINS.map((coin) => {
     const place = spin(coin, sway), near = 7 / (7 + place.z), face = coin.turn + time * 0.45;
@@ -98,7 +103,7 @@ function draw() {
     context.stroke();
   }
   context.setLineDash([]);
-  for (const coin of [...coins].sort((a, b) => b.z - a.z)) drawCoin(coin);
+  for (const coin of [...coins].sort((a, b) => b.z - a.z)) if (coin !== coins[CENTER] || shieldFailed) drawCoin(coin);
 
   // Деньги: светлые квадраты бегут по связям, сначала к счёту, потом от него
   context.fillStyle = "#FFFFFF";
@@ -108,17 +113,22 @@ function draw() {
     const a = coins[from], b = coins[to];
     context.fillRect(a.x + (b.x - a.x) * way - 3, a.y + (b.y - a.y) * way - 3, 6, 6);
   });
-  for (const { x, y, r } of coins) {
-    const half = r * 1.22;
+  for (const coin of coins) {
+    const { x, y, r } = coin, [wide, high] = coin === coins[CENTER] && !shieldFailed ? [unit * 1.5, unit * 1.66] : [r * 1.22, r * 1.22];
     context.strokeStyle = "rgb(243 243 243 / 0.5)";
-    context.strokeRect(Math.round(x - half) + 0.5, Math.round(y - half) + 0.5, Math.round(half * 2), Math.round(half * 2));
+    context.strokeRect(Math.round(x - wide) + 0.5, Math.round(y - high) + 0.5, Math.round(wide * 2), Math.round(high * 2));
     context.fillStyle = ACCENT;
-    context.fillRect(Math.round(x - half) - 2, Math.round(y - half) - 2, 5, 5);
+    context.fillRect(Math.round(x - wide) - 2, Math.round(y - high) - 2, 5, 5);
   }
+  if (!shield) return;
+  for (const axis of ["x", "y"]) lean[axis] += (pointer[axis] - lean[axis]) * Math.min(1, passed * 4);
+  const side = shieldSide(), turn = isStill() ? -0.32 : -0.12 + Math.sin(time * 0.35) * 0.4 + lean.x * 0.22;
+  shieldCanvas.style.transform = `translate(${coins[CENTER].x - side / 2}px, ${coins[CENTER].y - side / 2}px)`;
+  shield.render({ time, passed, turn, tilt: 0.04 + lean.y * 0.12, busy: wanted > 1 });
 }
 
 function tick(now) {
-  const passed = Math.min(0.05, (now - was) / 1000);
+  passed = Math.min(0.05, (now - was) / 1000);
   was = now;
   speed += (wanted - speed) * Math.min(1, passed * 3);
   time += passed * speed;
@@ -131,6 +141,28 @@ export function runScene(busy) {
   wanted = busy ? 5 : 1;
 }
 
+function fitShield() {
+  if (!shield) return;
+  shieldCanvas.style.width = shieldCanvas.style.height = `${shieldSide()}px`;
+  shield.resize(shieldSide());
+}
+
+// 3D грузим отдельно: форма работает и без него. Не вышло (нет WebGL, старый браузер): в центре останется монета
+import("./shield.js").then(({ createShield }) => {
+  shield = createShield(shieldCanvas);
+  if (!size.width) return;
+  fitShield();
+  draw();
+}).catch(() => {
+  shield = null;
+  shieldFailed = true;
+  shieldCanvas.hidden = true;
+  if (size.width) draw();
+});
+addEventListener("pointermove", ({ clientX, clientY }) => {
+  pointer = { x: clientX / innerWidth * 2 - 1, y: clientY / innerHeight * 2 - 1 };
+});
+
 // Экран скрыт: ширина ноль, и рисовать нечего
 new ResizeObserver(([{ contentRect: { width, height } }]) => {
   cancelAnimationFrame(frame);
@@ -139,6 +171,7 @@ new ResizeObserver(([{ contentRect: { width, height } }]) => {
   canvas.width = width * devicePixelRatio;
   canvas.height = height * devicePixelRatio;
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  fitShield();
   draw();
   if (isStill()) document.fonts.load(`600 20px ${FONT}`, "₸").then(draw, () => {});
   else frame = requestAnimationFrame((now) => { was = now; tick(now); });

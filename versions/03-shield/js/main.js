@@ -1,0 +1,185 @@
+/** Состояние экрана, клавиши и связь панелей между собой. */
+import { ApiError, getAccount, getAccounts, getSummary, getTrail } from "./api.js";
+import { $ } from "./dom.js";
+import { drawDossier } from "./dossier.js";
+import { closeRoles, closeTransfers, drawTrail, redrawTrail, setUpGraph } from "./graph.js";
+import { savedLang, setLang, t } from "./i18n.js";
+import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
+import { remember, wasLoaded } from "./memory.js";
+import { foldInto, letters, revealDossier, rollTiles } from "./motion.js";
+import { drawUpload, errorText, setUpUpload } from "./upload.js";
+
+const WAIT_MS = 250; // ползунок остановился
+const state = { filter: "all", accounts: [], summary: null, startThreshold: null, card: null };
+let problem = null, again = null, opening = 0, moving = 0;
+
+function show(view) {
+  const was = document.body.dataset.view;
+  document.body.dataset.view = view;
+  if (was === "upload" && view === "main") foldInto($("dossier-panel"));
+  if (was !== "upload" && view === "upload") letters($("upload-heading"));
+}
+
+function drawProblem() {
+  $("notice").hidden = !problem;
+  if (!problem) return;
+  const [title, text] = errorText(problem);
+  $("notice-title").textContent = $("problem-title").textContent = title;
+  $("notice-text").textContent = $("problem-text").textContent = text;
+}
+
+/** Выполняет действие. Не вышло: показывает причину и запоминает, что повторить. */
+async function attempt(action) {
+  try {
+    await action();
+    problem = null;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (["no_file", "session_expired"].includes(error.code)) {
+      problem = null;
+      remember(false);
+      drawUpload({ part: "start", error: error.code === "session_expired" ? error : null });
+      show("upload");
+    } else {
+      problem = error;
+      again = action;
+      if (document.body.dataset.view !== "main") show("problem");
+    }
+  }
+  drawProblem();
+}
+
+const listData = () => ({ ...state, opened: state.card?.account });
+
+async function openMain() {
+  const [summary, accounts] = await Promise.all([getSummary(), getAccounts()]);
+  opening += 1;
+  Object.assign(state, { summary, accounts, startThreshold: summary.threshold, filter: "all", card: null });
+  $("threshold").value = summary.threshold;
+  $("threshold-value").textContent = summary.threshold;
+  $("command-input").value = $("command-error").textContent = "";
+  show("main");
+  drawTrail(null);
+  drawDossier(null);
+  drawList(listData());
+  stepCursor(0);
+  $("list").focus();
+}
+
+function openAccount(account) {
+  const mine = ++opening;
+  return attempt(async () => {
+    let card, trail;
+    try {
+      [card, trail] = await Promise.all([getAccount(account), getTrail(account)]);
+    } catch (error) {
+      if (mine !== opening) return;
+      if (error.code !== "account_not_found") throw error;
+      $("command-error").textContent = t("upload_errors/account_not_found", { account });
+      return;
+    }
+    if (mine !== opening) return; // пока ждали ответ, открыли другой счёт
+    state.card = card;
+    $("command-error").textContent = "";
+    markOpened(account);
+    drawDossier(card, state.summary.threshold);
+    revealDossier(card);
+    drawTrail(trail, card.reasons.length > 0);
+    if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
+  });
+}
+
+function closeAccount() {
+  opening += 1;
+  state.card = null;
+  markOpened(null);
+  drawDossier(null);
+  drawTrail(null);
+}
+
+function setThreshold(value, wait = WAIT_MS) {
+  $("threshold").value = value;
+  $("threshold-value").textContent = value;
+  clearTimeout(moving);
+  moving = setTimeout(() => attempt(async () => {
+    const asked = Number(value), summary = await getSummary(asked);
+    if (asked !== Number($("threshold").value)) return; // ползунок уже уехал дальше
+    state.summary = summary;
+    rollTiles(() => drawList(listData()));
+    drawDossier(state.card, summary.threshold);
+  }), wait);
+}
+
+async function useLang(next) {
+  try {
+    await setLang(next);
+  } catch {
+    throw new ApiError("offline");
+  }
+  redraw();
+}
+
+async function start() {
+  await useLang(savedLang());
+  if (wasLoaded()) await openMain();
+  else show("upload");
+}
+
+function redraw() {
+  for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang === savedLang());
+  drawUpload();
+  drawProblem();
+  $("command-error").textContent = "";
+  if (!state.summary) return;
+  drawList(listData());
+  drawDossier(state.card, state.summary.threshold);
+  redrawTrail();
+}
+
+function onKey(event) {
+  if (document.body.dataset.view !== "main" || event.ctrlKey || event.altKey || event.metaKey) return;
+  const field = event.target.matches("input"), button = event.target.matches("button, a, summary");
+  if (event.key === "Escape") {
+    if (field) { event.target.blur(); $("command-error").textContent = ""; }
+    else closeRoles() || closeTransfers() || closeAccount();
+  } else if (field) {
+    return;
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    stepCursor(event.key === "ArrowDown" ? 1 : -1);
+  } else if (event.key === "Enter" && !button) {
+    if (cursorAccount()) openAccount(cursorAccount());
+  } else if (event.key === "/" || event.code === "Slash") { // в русской раскладке на этой клавише точка
+    $("command-input").select();
+  } else if (event.code === "KeyG") {
+    if (state.card) $("graph").focus();
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
+setUpUpload(() => attempt(openMain));
+setUpGraph(openAccount);
+addEventListener("keydown", onKey);
+$("list").addEventListener("click", ({ target }) => {
+  const row = target.closest("li");
+  if (row) openAccount(row.dataset.account);
+});
+$("tiles").addEventListener("click", ({ target }) => {
+  const tile = target.closest("button");
+  if (!tile) return;
+  state.filter = tile.dataset.filter;
+  drawList(listData());
+});
+$("threshold").addEventListener("input", ({ target }) => setThreshold(target.value));
+$("reset").addEventListener("click", () => setThreshold(state.startThreshold, 0));
+$("command").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const account = $("command-input").value.trim();
+  if (account) openAccount(account);
+});
+$("new-file").addEventListener("click", () => { drawUpload({ part: "start" }); show("upload"); });
+for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => attempt(() => useLang(button.dataset.lang)));
+for (const button of document.querySelectorAll(".retry")) button.addEventListener("click", () => attempt(again));
+
+await attempt(start);

@@ -1,0 +1,50 @@
+/** Все запросы к серверу. Пути относительные: страница и API живут на одном адресе. */
+export class ApiError extends Error {
+  constructor(code, details = {}) {
+    super(code);
+    Object.assign(this, { code, details });
+  }
+}
+
+async function send(path, options) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new ApiError("offline");
+  }
+  if (response.ok) return response;
+  // Не JSON присылает не наш сервер, а посредник перед ним, когда сам сервер лежит
+  const { code, ...details } = await response.json().catch(() => ({ code: "offline" }));
+  throw new ApiError(code, details);
+}
+
+/** Связь может оборваться и посреди ответа. */
+async function get(path, options) {
+  const response = await send(path, options);
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiError("offline");
+  }
+}
+
+export const getSummary = (threshold) => get(threshold === undefined ? "api/summary" : `api/summary?threshold=${threshold}`);
+export const getAccounts = () => get("api/accounts?limit=500");
+export const getAccount = (account) => get(`api/accounts/${encodeURIComponent(account)}`);
+export const getTrail = (account) => get(`api/trail?account=${encodeURIComponent(account)}`);
+
+export function sendFile(file) {
+  const body = new FormData();
+  body.append("file", file);
+  return get("api/upload", { method: "POST", body });
+}
+
+export async function getDemo() {
+  const response = await send("demo.csv");
+  try {
+    return new File([await response.blob()], "demo.csv");
+  } catch {
+    throw new ApiError("offline");
+  }
+}
