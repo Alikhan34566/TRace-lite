@@ -144,7 +144,8 @@
     "stage_leave": "Вывод",
     "stage_leave_text": "Деньги быстро уходят дальше",
     "stage_check": "Проверка",
-    "stage_check_text": "TRACE Lite находит счета, которые стоит проверить"
+    "stage_check_text": "TRACE Lite находит счета, которые стоит проверить",
+    "credits": "Авторы 3D-моделей"
   },
   "levels": {
     "red": "Высокий риск",

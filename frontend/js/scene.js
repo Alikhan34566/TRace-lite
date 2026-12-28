@@ -1,8 +1,9 @@
 /** Экран загрузки: степь из линий и три сценки про путь денег. Сбор, вывод, проверка. */
 import * as THREE from "../vendor/three.module.min.js";
 import { $ } from "./dom.js";
+import { loadModels } from "./models.js";
 import { isStill } from "./motion.js";
-import { ACCENT, BACK, RED, box, cashMachine, drone, mint, pens, person, strokes, tower, van } from "./props.js";
+import { ACCENT, BACK, RED, box, drone, mint, pens, strokes, tower } from "./props.js";
 
 const GAP = 18, LASTS = 8, CHECK = 2; // шаг между сценами, секунд на сцену, номер сцены проверки
 const FOUND = 7; // пачка, на которой сканер останавливается
@@ -64,7 +65,7 @@ function aim(w, h, d) {
   return strokes(points, new THREE.LineBasicMaterial({ color: ACCENT }));
 }
 
-function world(canvas) {
+function world(canvas, models) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.debug.checkShaderErrors = false; // драйвер Windows пишет в консоль безобидные предупреждения
   renderer.setClearColor(BACK);
@@ -85,16 +86,24 @@ function world(canvas) {
   for (const [x, z, size] of [[-5, -19, 1], [GAP - 5, -21, 1.15], [GAP * 2 + 9, -20, 1]]) put(scene, tower(), x, 0.5, z).scale.setScalar(size);
 
   // 1. Сбор: люди в степи отправляют деньги, банкноты слетаются в банкомат
-  const first = stand(0), machine = put(first, cashMachine(), 0.35, 0, -0.2, -0.32), man = put(first, person({ hood: true }), -1.05, 0, 0.7, 2.2);
-  const senders = [[-2.4, -7.6], [2.3, -6.2], [3.3, -4], [-0.7, -9.4], [4.6, -7.4]].map(([x, z]) => put(first, person(), x, 0, z, Math.atan2(0.35 - x, -z)));
-  const arriving = Array.from({ length: 16 }, (_, n) => {
-    const { x, z } = senders[n % senders.length].position;
-    return { note: put(first, money.note(n), 0, 0, 0), from: new THREE.Vector3(x, 1.35, z + 0.4), high: 1.2 + random(n + 9) * 1.4, lap: n / 16, spin: random(n + 70) * 6 };
+  const first = stand(0), machine = put(first, models.cashMachine(), 0.55, 0, -0.35, -2.3), man = put(first, models.person("reach"), -0.42, 0, 0.42, 2.25);
+  machine.sign.rotation.y += 0.55; // знак смотрит на зрителя
+  const senders = [[-3.3, -6.2], [2.9, -7.4], [3.4, -3.8], [-1.6, -10], [5, -8]].map(([x, z], n) => {
+    const sender = put(first, models.person("phone", n * 2.3), x, 0, z, Math.atan2(0.55 - x, -z) + (n % 2 ? 0.35 : -0.3));
+    sender.scale.set(n % 2 ? -1 : 1, 0.95 + random(n) * 0.09, 1); // через одного зеркально: иначе видно, что модель одна
+    return sender;
   });
-  const slot = new THREE.Vector3(0, 0.8, 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), machine.rotation.y).add(machine.position);
+  const arriving = Array.from({ length: 16 }, (_, n) => {
+    const sender = senders[n % senders.length];
+    sender.updateMatrix();
+    const from = sender.hand.clone().applyMatrix4(sender.matrix);
+    return { note: put(first, money.note(n), 0, 0, 0), from, high: 1.2 + random(n + 9) * 1.4, lap: n / 16, spin: random(n + 70) * 6 };
+  });
+  const slot = new THREE.Vector3(0.46, 1.13, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), machine.rotation.y).add(machine.position);
 
   // 2. Вывод: машина едет по степи, за ней дрон, из дверей вылетают банкноты
-  const second = stand(1), car = put(second, van(), 0, 0, 0), watcher = put(second, drone(), 0, 3, 0), road = [];
+  const second = stand(1), car = put(second, models.van(), 0, 0, 0), watcher = put(second, drone(), 0, 3, 0), road = [];
+  car.scale.setScalar(0.66);
   for (let x = -14; x < 14; x += 1.2) road.push(x, 0.01, 1.05, x + 0.6, 0.01, 1.05);
   for (const z of [-1.3, 1.9]) road.push(-15, 0.01, z, 15, 0.01, z);
   second.add(strokes(road, pens.dim));
@@ -115,7 +124,7 @@ function world(canvas) {
   const visible = bundles.filter((bundle) => bundle.position.y > 0.85 || bundle.position.z > 0.3), guilty = visible[FOUND % visible.length];
   const badPen = new THREE.LineBasicMaterial({ color: RED }), paper = guilty.top.material.color, white = paper.clone(), red = new THREE.Color(RED), calmPen = guilty.children[1].material;
   third.add(ring);
-  const expert = put(third, person({ tool: [0.26, 0.34] }), 2.4, 0, 0.9, -1.25);
+  const expert = put(third, models.person("tablet"), 2.35, 0, 0.75, -1.0);
   const shield = put(third, emblem(), -0.5, 2.55, -1.7);
   shield.scale.setScalar(0.36);
 
@@ -137,10 +146,7 @@ function world(canvas) {
       land.uniforms.wave.value = wave;
       land.uniforms.center.value = center;
 
-      man.arm.rotation.x = -1.05 + Math.sin(time * 1.6) * 0.16;
-      senders.forEach((sender, n) => { sender.arm.rotation.x = -1.35 + Math.sin(time * 2.2 + n * 1.9) * 0.14; });
-      expert.arm.rotation.x = -1.25 + Math.sin(time * 0.9) * 0.08;
-      expert.rotation.y = -1.25 + Math.sin(time * 0.5) * 0.12;
+      for (const human of [man, ...senders, expert]) human.live(time);
       for (const { note, from, high, lap, spin } of arriving) {
         const way = (time * 0.16 + lap) % 1, t = ease(way);
         point.copy(from).lerp(slot, t);
@@ -153,15 +159,15 @@ function world(canvas) {
 
       const drive = stage === 1 ? at * 0.75 - 2.6 : 0;
       car.position.x = drive;
-      car.body.position.y = Math.sin(time * 9) * 0.012;
-      for (const wheel of car.wheels) wheel.rotation.z = -drive / 0.4;
+      car.hull.position.y = Math.sin(time * 9) * 0.015;
+      for (const wheel of car.wheels) wheel.rotation.z = -drive / 0.34;
       watcher.position.set(drive - 0.5 + Math.sin(time * 0.9) * 0.35, 3.15 + Math.sin(time * 1.7) * 0.1, 0.2);
       watcher.rotation.set(Math.sin(time * 1.1) * 0.05, Math.sin(time * 0.4) * 0.3, -0.1);
       for (const rotor of watcher.rotors) rotor.rotation.y = time * 26;
       watcher.beam.material.opacity = 0.26 + Math.sin(time * 5) * 0.12;
       for (const { note, lap, side, up } of leaving) {
         const way = (time * 0.22 + lap) % 1;
-        note.position.set(drive - 1.7 - way * 2.8, 1.1 + Math.sin(way * Math.PI) * (0.5 + up) - way * 0.9, side * way * 1.8);
+        note.position.set(drive - 2.2 - way * 2.6, 1.1 + Math.sin(way * Math.PI) * (0.5 + up) - way * 0.9, side * way * 1.8);
         note.rotation.set(time * 1.5 + lap * 9, lap * 6, way * 5);
         note.material.opacity = clamp(way * 6) * clamp((1 - way) * 3);
       }
@@ -234,9 +240,9 @@ addEventListener("pointermove", ({ clientX, clientY }) => {
   pointer.y = clientY / innerHeight * 2 - 1;
 });
 
-// Ждём шрифт: им подписаны банкноты. Нет WebGL: остаётся тёмный фон, форма работает и так
-document.fonts.load('500 40px "Jura"', "0ТҢҮІ").catch(() => {}).then(() => {
-  land = world(canvas);
+// Ждём модели и шрифт: им подписаны банкноты. Чего-то нет: остаётся тёмный фон, форма работает и так
+Promise.all([loadModels(), document.fonts.load('500 40px "Jura"', "0ТҢҮІ").catch(() => {})]).then(([models]) => {
+  land = world(canvas, models);
   go(stage);
   // Экран скрыт: ширина ноль, и рисовать нечего
   new ResizeObserver(([{ contentRect: { width, height } }]) => {

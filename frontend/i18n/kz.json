@@ -144,7 +144,8 @@
     "stage_leave": "Шығару",
     "stage_leave_text": "Ақша тез арада әрі қарай кетеді",
     "stage_check": "Тексеру",
-    "stage_check_text": "TRACE Lite тексеруге тұрарлық шоттарды табады"
+    "stage_check_text": "TRACE Lite тексеруге тұрарлық шоттарды табады",
+    "credits": "3D модельдердің авторлары"
   },
   "levels": {
     "red": "Жоғары тәуекел",

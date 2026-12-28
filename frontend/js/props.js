@@ -1,10 +1,10 @@
-/** Чертёжные предметы для сцены: всё нарисовано линиями, внутри непрозрачная заливка цветом фона. */
+/** Простые предметы для сцены: всё нарисовано линиями, внутри непрозрачная заливка цветом фона. */
 import * as THREE from "../vendor/three.module.min.js";
 
 export const BACK = 0x03050e, ACCENT = 0x19d3e6, RED = 0xff3b46;
 const line = (color, opacity) => new THREE.LineBasicMaterial({ color, opacity, transparent: true });
 export const pens = { main: line(0xc9cdea, 0.8), dim: line(0xaab0d8, 0.32), accent: line(ACCENT, 1), red: line(RED, 1), ghost: line(0xaab0d8, 0.14) };
-const fill = new THREE.MeshBasicMaterial({ color: BACK, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+export const fill = new THREE.MeshBasicMaterial({ color: BACK, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
 export function strokes(points, pen) {
   const geometry = new THREE.BufferGeometry();
@@ -36,7 +36,7 @@ export function box(w, h, d, [nx, ny, nz] = [1, 1, 1], pen = pens.main) {
   return solid(new THREE.BoxGeometry(w, h, d), points, pen);
 }
 
-/** Тело вращения: профиль из пар [радиус, высота]. Из него сделаны колёса, люди, башня. */
+/** Тело вращения: профиль из пар [радиус, высота]. Из него сделаны дрон и башня. */
 export function turned(profile, around = 12, pen = pens.main, flat = 1) {
   const points = [], at = ([r, y], k) => [Math.cos(k / around * Math.PI * 2) * r, y, Math.sin(k / around * Math.PI * 2) * r * flat];
   profile.forEach((ring, n) => {
@@ -58,33 +58,6 @@ const place = (thing, x, y, z, turn = [0, 0, 0]) => {
 };
 const ball = (r, pen) => turned(Array.from({ length: 7 }, (_, n) => [Math.sin(n / 6 * Math.PI) * r, -Math.cos(n / 6 * Math.PI) * r]), 12, pen);
 
-/** Человек. Руку можно поднимать: arm. tool: что в руке, телефон или планшет. hood: капюшон. */
-export function person({ tool = [0.09, 0.17], hood = false } = {}) {
-  const group = new THREE.Group(), leg = [[0.055, 0], [0.065, 0.12], [0.075, 0.42], [0.1, 0.8]];
-  group.add(place(turned(leg, 8), -0.11, 0, 0), place(turned(leg, 8), 0.11, 0, 0));
-  group.add(place(box(0.13, 0.07, 0.27, [2, 1, 3]), -0.11, 0.035, 0.05), place(box(0.13, 0.07, 0.27, [2, 1, 3]), 0.11, 0.035, 0.05));
-  group.add(place(turned([[0.18, 0], [0.19, 0.14], [0.2, 0.32], [0.235, 0.5], [0.2, 0.59], [0.07, 0.64], [0.06, 0.7]], 14, pens.main, 0.62), 0, 0.78, 0));
-  group.add(place(ball(0.13), 0, 1.57, 0.02));
-  if (hood) group.add(place(turned([[0.13, 0], [0.165, 0.06], [0.178, 0.14], [0.17, 0.22], [0.13, 0.29], [0.07, 0.335], [0, 0.35]], 14), 0, 1.42, -0.035));
-  const sleeve = [[0.05, 0], [0.06, 0.26], [0.075, 0.54]];
-  group.add(place(turned(sleeve, 8), -0.29, 0.82, 0, [0, 0, -0.08]));
-  const arm = place(new THREE.Group(), 0.27, 1.34, 0);
-  arm.add(place(turned(sleeve, 8), 0, -0.54, 0), place(box(tool[0], 0.02, tool[1], [2, 1, 3], pens.accent), -0.02, -0.6, 0.05));
-  group.add(arm);
-  group.arm = arm;
-  return group;
-}
-
-export function cashMachine() {
-  const group = new THREE.Group();
-  group.add(place(box(1.15, 1.05, 0.9, [6, 5, 4]), 0, 0.525, 0), place(box(1.15, 1.0, 0.55, [6, 5, 3]), 0, 1.55, -0.175), place(box(1.3, 0.34, 0.95, [7, 1, 4]), 0, 2.22, 0));
-  group.add(place(box(0.7, 0.46, 0.04, [7, 4, 1], pens.accent), -0.1, 1.55, 0.12, [-0.12, 0, 0]));
-  group.add(place(box(0.42, 0.03, 0.28, [4, 1, 3]), -0.2, 1.08, 0.26, [0.18, 0, 0]));
-  group.add(place(box(0.62, 0.07, 0.08, [6, 1, 1], pens.accent), 0, 0.8, 0.47));
-  group.add(place(tenge(0.24, pens.accent), 0, 2.22, 0.49));
-  return group;
-}
-
 /** Знак ₸ линиями. */
 export function tenge(size, pen) {
   const w = size * 0.5, t = size * 0.13, h = size * 0.5, points = [];
@@ -92,28 +65,6 @@ export function tenge(size, pen) {
   outline([[-w, h], [w, h], [w, h - t], [-w, h - t]]);
   outline([[-w, h - t * 1.8], [w, h - t * 1.8], [w, h - t * 2.8], [t / 2, h - t * 2.8], [t / 2, -h], [-t / 2, -h], [-t / 2, h - t * 2.8], [-w, h - t * 2.8]]);
   return strokes(points, pen);
-}
-
-export function van() {
-  const group = new THREE.Group(), body = new THREE.Group();
-  body.add(place(box(2.5, 1.35, 1.35, [10, 5, 5]), -0.35, 1.13, 0), place(box(0.95, 0.72, 1.3, [4, 3, 5]), 1.37, 0.82, 0));
-  // Кабина со скошенным стеклом
-  const glass = [[0.9, 1.18], [1.38, 1.18], [0.9, 1.74]], side = 0.64, points = [];
-  for (const z of [-side, side]) glass.forEach(([x, y], n) => points.push(x, y, z, ...glass[(n + 1) % 3], z));
-  for (let n = 0; n <= 5; n++) points.push(1.38, 1.18, -side + n * side * 0.4, 0.9, 1.74, -side + n * side * 0.4);
-  body.add(strokes(points, pens.accent));
-  body.add(place(box(0.05, 0.16, 0.26, [1, 2, 3], pens.accent), 1.86, 0.82, 0.42), place(box(0.05, 0.16, 0.26, [1, 2, 3], pens.accent), 1.86, 0.82, -0.42));
-  body.add(place(tenge(0.62, pens.accent), -0.45, 1.16, 0.69), place(box(0.5, 0.14, 0.7, [3, 1, 4], pens.dim), -0.3, 1.88, 0));
-  group.add(body);
-  group.wheels = [[-1.05, 0.68], [-1.05, -0.68], [1.25, 0.68], [1.25, -0.68]].map(([x, z]) => {
-    const wheel = place(new THREE.Group(), x, 0.4, z), tyre = turned([[0.17, -0.12], [0.36, -0.12], [0.4, -0.07], [0.4, 0.07], [0.36, 0.12], [0.17, 0.12], [0, 0.13]], 18);
-    tyre.rotation.x = Math.PI / 2 * Math.sign(z);
-    wheel.add(tyre);
-    group.add(wheel);
-    return wheel;
-  });
-  group.body = body;
-  return group;
 }
 
 export function drone() {

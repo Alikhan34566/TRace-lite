@@ -1,0 +1,9 @@
+3D models used on the loading screen, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: textures, badges and number plates removed, meshes converted to line drawings, poses changed.
+
+van.json   "MD '84 Armored - Low poly model" by Daniel Zhabotinsky
+           https://sketchfab.com/3d-models/md-84-armored-low-poly-model-26e809cce40e4359a3199649f12ef295
+atm.json   "ATM Machine" by local.yany
+           https://sketchfab.com/3d-models/atm-machine-a46268e7c6ad4950bf5b346ce3981568
+man.json   "Business Man - Low Polygon game character" by manoeldarochadeoliveira
+           https://sketchfab.com/3d-models/business-man-low-polygon-game-character-b6f6740f883b4749abac47af0045a9dd

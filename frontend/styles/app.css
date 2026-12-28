@@ -61,6 +61,7 @@ h1, .status { max-width: 10.5em; font-size: var(--size-hero); line-height: 1.16;
 .lead { max-width: 29em; margin-top: var(--s4); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: var(--s5) 0; }
 .columns { margin-top: var(--s1); font: 500 var(--size-label)/1.5 var(--mono); letter-spacing: 0.04em; }
+.credits { display: inline-block; margin-top: var(--s4); color: var(--label); font-size: var(--size-caption); }
 .dragging::after { content: ""; position: absolute; z-index: 5; inset: 0 var(--s4) var(--s4); border: 1px dashed var(--accent); pointer-events: none; }
 .message { width: min(100%, 34em); padding: var(--s4); border-top: 1px solid var(--accent); background: rgb(8 11 25 / 0.92); }
 .message h2 { font-size: var(--size-panel); }
