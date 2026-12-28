@@ -29,16 +29,10 @@ export function letters(node) {
   });
 }
 
-/** Ночь экрана загрузки сжимается в тёмную панель досье. Под ней уже готовый экран: клавиши работают сразу. */
-export function foldInto(panel) {
+/** Панели чертятся сверху вниз одна за другой. Экран под ними уже готов: клавиши работают сразу. */
+export function unfold(panels) {
   if (isStill()) return;
-  const cover = $("cover"), { left, top, right, bottom } = panel.getBoundingClientRect();
-  if (bottom > innerHeight) return; // узкое окно: досье ниже экрана
-  cover.hidden = false;
-  gsap.fromTo(cover, { clipPath: "inset(0px 0px 0px 0px)" }, {
-    clipPath: `inset(${top}px ${innerWidth - right}px ${innerHeight - bottom}px ${left}px)`, duration: 0.75, ease: "power3.inOut", overwrite: true,
-    onComplete() { cover.hidden = true; },
-  });
+  gsap.fromTo(panels, { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.6, stagger: 0.09, ease: "power3.out", clearProps: "clipPath", overwrite: true });
 }
 
 /** Число добегает до нового значения. Новый запуск на том же месте отменяет прошлый. */
@@ -67,13 +61,24 @@ export function rollTiles(redraw) {
   if (!isStill()) tiles().forEach((node, n) => count(node, before[n], valueOf(node), 0.3));
 }
 
+/** Банкнота летит по стрелке от отправителя к получателю. Лежит поверх холста графа и сразу исчезает. */
+function sendNote(edge, duration, delay) {
+  const note = Object.assign(document.createElement("div"), { className: "flying" }), from = edge.renderedSourceEndpoint(), to = edge.renderedTargetEndpoint();
+  $("graph").append(note);
+  const turn = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI, upright = Math.abs(turn) > 90 ? turn + 180 : turn;
+  gsap.set(note, { xPercent: -50, yPercent: -50, rotation: upright, opacity: 0 });
+  return gsap.to(note, {
+    keyframes: { x: [from.x, to.x], y: [from.y, to.y], opacity: [0, 1, 1, 1, 0], scale: [0.5, 1, 1, 1, 0.6], easeEach: "none" }, duration, delay, ease: "power1.inOut", onComplete() { note.remove(); },
+  });
+}
+
 /** Стрелки появляются по шагам, пунктир бежит туда, куда шли деньги. Стрелки без номера идут последними. */
 let trailing;
 export function revealTrail(cy) {
-  trailing?.kill();
+  stopTrail();
   if (isStill()) return;
   const steps = [...new Set(cy.edges().map((edge) => edge.data("step") ?? Infinity))].sort((a, b) => a - b);
-  const each = Math.min(0.22, 0.9 / steps.length);
+  const each = Math.min(0.34, 1.4 / steps.length);
   cy.edges().style("opacity", 0);
   trailing = gsap.timeline();
   steps.forEach((step, n) => {
@@ -83,7 +88,11 @@ export function revealTrail(cy) {
       onUpdate() { cy.batch(() => edges.style({ opacity: state.shown, "line-dash-offset": 30 * (1 - state.shown) })); },
       onComplete() { edges.removeStyle("opacity line-dash-offset"); },
     }, n * each);
+    if (step !== Infinity) edges.forEach((edge) => { trailing.add(sendNote(edge, 0.7, 0), n * each); });
   });
 }
 /** Граф перерисовали: старые стрелки больше не существуют. */
-export const stopTrail = () => trailing?.kill();
+export function stopTrail() {
+  trailing?.kill();
+  for (const note of document.querySelectorAll(".flying")) note.remove();
+}

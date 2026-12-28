@@ -138,7 +138,13 @@
     "key_close": "закрыть",
     "capped": "Сумма баллов {sum}, оценка ограничена: {score}.",
     "checking_file": "Проверяем файл…",
-    "choose_file": "Выбрать файл"
+    "choose_file": "Выбрать файл",
+    "stage_collect": "Сбор",
+    "stage_collect_text": "Много людей присылают деньги на один счёт",
+    "stage_leave": "Вывод",
+    "stage_leave_text": "Деньги быстро уходят дальше",
+    "stage_check": "Проверка",
+    "stage_check_text": "TRACE Lite находит счета, которые стоит проверить"
   },
   "levels": {
     "red": "Высокий риск",

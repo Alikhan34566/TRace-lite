@@ -4,10 +4,16 @@ import { $, pair } from "./dom.js";
 import { number } from "./format.js";
 import { lang, plural, t } from "./i18n.js";
 import { remember } from "./memory.js";
-import { runScene } from "./scene.js";
 
 let shown = { part: "start" }; // что на экране сейчас: нужно, чтобы перерисовать при смене языка
 let busy = false;
+
+// Сцену грузим отдельно и после формы: без неё загрузка файла работает так же
+let runScene = () => {};
+import("./scene.js").then((scene) => {
+  ({ runScene } = scene);
+  runScene(shown.part === "wait");
+}).catch(() => { $("scene").hidden = $("steps").hidden = true; });
 
 export function errorText({ code, details }) {
   if (code === "offline") return [t("ui/offline_title"), t("ui/offline")];

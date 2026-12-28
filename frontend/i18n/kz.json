@@ -138,7 +138,13 @@
     "key_close": "жабу",
     "capped": "Балдар қосындысы {sum}, баға шектелген: {score}.",
     "checking_file": "Файл тексеріліп жатыр…",
-    "choose_file": "Файл таңдау"
+    "choose_file": "Файл таңдау",
+    "stage_collect": "Жинау",
+    "stage_collect_text": "Көп адам бір шотқа ақша жібереді",
+    "stage_leave": "Шығару",
+    "stage_leave_text": "Ақша тез арада әрі қарай кетеді",
+    "stage_check": "Тексеру",
+    "stage_check_text": "TRACE Lite тексеруге тұрарлық шоттарды табады"
   },
   "levels": {
     "red": "Жоғары тәуекел",
