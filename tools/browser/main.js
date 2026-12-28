@@ -15,6 +15,7 @@ async page => {
   await shot("empty"); ok("главный помещается", await fits());
   await page.keyboard.press("Enter"); await page.waitForSelector("#dossier:not([hidden])"); await page.waitForTimeout(600);
   await shot("ring"); ok("Enter открыл первый", (await text("card-account")) === "ACC72141");
+  ok("цифры одной ширины", await page.evaluate(() => ["#list .score", ".pairs dd", ".points", "#tiles b"].every(q => getComputedStyle(document.querySelector(q)).fontVariantNumeric === "tabular-nums")));
   const sums = await page.locator(".points").allInnerTexts(); ok("баллы " + sums.join(" ") + " = 94", sums.reduce((a, b) => a + Number(b), 0) === 94);
   const crossed = () => page.evaluate(() => {
     const cy = document.getElementById("graph")._cyreg.cy, bad = [];

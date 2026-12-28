@@ -83,7 +83,11 @@ function world(canvas, models) {
     group.add(thing);
     return thing;
   };
-  for (const [x, z, size] of [[-5, -19, 1], [GAP - 5, -21, 1.15], [GAP * 2 + 9, -20, 1]]) put(scene, tower(), x, 0.5, z).scale.setScalar(size);
+  const towers = [[-5, -19, 1], [GAP - 5, -21, 1.15], [GAP * 2 + 9, -20, 1]].map(([x, z, size]) => {
+    const one = put(scene, tower(), x, 0.5, z);
+    one.scale.setScalar(size);
+    return one;
+  });
 
   // 1. Сбор: люди в степи отправляют деньги, банкноты слетаются в банкомат
   const first = stand(0), machine = put(first, models.cashMachine(), 0.55, 0, -0.35, -2.3), man = put(first, models.person("reach"), -0.42, 0, 0.42, 2.25);
@@ -145,6 +149,7 @@ function world(canvas, models) {
       money.flutter(time);
       land.uniforms.wave.value = wave;
       land.uniforms.center.value = center;
+      for (const one of towers) one.visible = Math.abs(one.position.x - eye.x) < 21; // башня прошлой сцены иначе встаёт за логотипом
 
       for (const human of [man, ...senders, expert]) human.live(time);
       for (const { note, from, high, lap, spin } of arriving) {
