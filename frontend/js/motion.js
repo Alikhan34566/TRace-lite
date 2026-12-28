@@ -2,39 +2,26 @@
  * Все анимации экрана. Правило одно: сначала экран рисует конечное состояние, потом движение ведёт к нему.
  * Поэтому без GSAP, с настройкой «меньше движения» или при обрыве на экране всё равно правильные данные.
  */
-import { $, css } from "./dom.js";
+import { $ } from "./dom.js";
 import { number } from "./format.js";
 
 const { gsap } = window;
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 export const isStill = () => !gsap || lessMotion.matches;
-const bit = () => (Math.random() < 0.5 ? "0" : "1");
 
-/** Заголовок расшифровывается из 0 и 1. Ширину слов закрепляем, чтобы строки не прыгали. */
-export async function decode(node) {
+/** Заголовок проступает по буквам вразброс. Слово не рвём: буквы переносятся вместе. */
+export function letters(node) {
   if (isStill()) return;
-  gsap.set(node, { autoAlpha: 0 });
-  await Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 600))]);
-  gsap.set(node, { clearProps: "opacity,visibility" });
   const text = node.textContent, words = text.split(" ").map((word) => {
     const span = document.createElement("span");
-    span.textContent = word;
-    span.style.display = "inline-block";
+    span.style.whiteSpace = "nowrap";
+    span.append(...[...word].map((letter) => Object.assign(document.createElement("span"), { textContent: letter })));
     return span;
   });
-  node.setAttribute("aria-label", text); // программа чтения с экрана услышит слова, а не нули
+  node.setAttribute("aria-label", text); // программа чтения с экрана услышит слова, а не буквы
   node.replaceChildren(...words.flatMap((span, n) => (n ? [" ", span] : [span])));
-  for (const [span, width] of words.map((one) => [one, one.offsetWidth])) span.style.width = `${width}px`;
-  const parts = words.map((span) => [span, span.textContent]), state = { shown: 0 };
-  gsap.to(state, {
-    shown: text.length, duration: 0.9, ease: "power1.in",
-    onUpdate() {
-      let before = 0;
-      for (const [span, word] of parts) {
-        span.textContent = [...word].map((letter, n) => (before + n < state.shown ? letter : bit())).join("");
-        before += word.length + 1;
-      }
-    },
+  gsap.from(words.flatMap((span) => [...span.children]), {
+    opacity: 0, duration: 0.45, ease: "power1.out", stagger: { amount: 0.55, from: "random" },
     onComplete() {
       node.removeAttribute("aria-label");
       if (words[0].parentNode === node) node.textContent = text; // иначе язык уже сменили и текст другой
@@ -42,34 +29,16 @@ export async function decode(node) {
   });
 }
 
-/** Экран загрузки рассыпается на клетки, под ними уже готовые панели: клавиши работают сразу. */
-let wiping;
-export function wipe() {
+/** Ночь экрана загрузки сжимается в тёмную панель досье. Под ней уже готовый экран: клавиши работают сразу. */
+export function foldInto(panel) {
   if (isStill()) return;
-  wiping?.kill();
-  const canvas = $("wipe"), context = canvas.getContext("2d"), { innerWidth: width, innerHeight: height } = window;
-  const size = Math.ceil(width / 32), cells = [], state = { gone: 0 };
-  canvas.width = width;
-  canvas.height = height;
-  canvas.hidden = false;
-  for (let x = 0; x < width; x += size) for (let y = 0; y < height; y += size) cells.push({ x, y, sign: bit(), at: 0.25 * (x / width) + 0.6 * Math.random() + 0.05 });
-  context.font = `500 ${size / 2}px ${css("--mono")}`;
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  const [black, white, dim] = ["--bg", "--text", "--muted"].map(css);
-  const draw = () => {
-    context.clearRect(0, 0, width, height);
-    for (const { x, y, sign, at } of cells) {
-      if (at < state.gone) continue;
-      const last = at - state.gone < 0.1; // перед исчезновением клетка вспыхивает белым
-      context.fillStyle = last ? white : black;
-      context.fillRect(x, y, size, size);
-      context.fillStyle = last ? black : dim;
-      context.fillText(sign, x + size / 2, y + size / 2);
-    }
-  };
-  draw();
-  wiping = gsap.to(state, { gone: 1, duration: 0.7, ease: "none", onUpdate: draw, onComplete() { canvas.hidden = true; } });
+  const cover = $("cover"), { left, top, right, bottom } = panel.getBoundingClientRect();
+  if (bottom > innerHeight) return; // узкое окно: досье ниже экрана
+  cover.hidden = false;
+  gsap.fromTo(cover, { clipPath: "inset(0px 0px 0px 0px)" }, {
+    clipPath: `inset(${top}px ${innerWidth - right}px ${innerHeight - bottom}px ${left}px)`, duration: 0.75, ease: "power3.inOut", overwrite: true,
+    onComplete() { cover.hidden = true; },
+  });
 }
 
 /** Число добегает до нового значения. Новый запуск на том же месте отменяет прошлый. */

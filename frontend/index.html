@@ -13,7 +13,7 @@
 </head>
 <body data-view="start">
   <header class="topbar">
-    <p class="brand"><b>TRACE</b>Lite</p>
+    <p class="brand">TRACE Lite</p>
     <form id="command" class="command" autocomplete="off">
       <span aria-hidden="true">/</span>
       <input id="command-input" type="text" maxlength="40" spellcheck="false"
@@ -28,17 +28,15 @@
   </header>
 
   <section class="upload" id="upload">
-    <canvas id="field" aria-hidden="true"></canvas>
+    <canvas id="scene" aria-hidden="true"></canvas>
     <div class="upload-box">
-      <p class="caption" data-i18n="ui/upload_caption"></p>
       <div id="upload-start">
         <h1 id="upload-heading" data-i18n="ui/upload_heading"></h1>
-        <p class="lead" data-i18n="ui/upload_lead"></p>
         <input type="file" id="file" accept=".csv,text/csv" hidden>
-        <button type="button" id="choose" class="dropzone"><span data-i18n="ui/drop_before"></span><span data-i18n="ui/drop_choose"></span></button>
-        <p class="small" data-i18n="ui/file_rules"></p>
-        <p class="columns">tx_id · timestamp · from_account · to_account · amount</p>
-        <button type="button" id="demo" class="link" data-i18n="ui/demo_file"></button>
+        <div class="actions">
+          <button type="button" id="choose" class="button primary" data-i18n="ui/choose_file"></button>
+          <button type="button" id="demo" class="button" data-i18n="ui/demo_file"></button>
+        </div>
       </div>
       <div id="upload-wait" role="status" hidden>
         <p id="checking" class="status"></p>
@@ -55,7 +53,7 @@
           <dl id="skip-reasons" class="pairs"></dl>
           <a class="skipped-link link" download data-i18n="ui/download_skipped"></a>
         </details>
-        <button type="button" id="open-accounts" class="button" data-i18n="ui/open_accounts"></button>
+        <button type="button" id="open-accounts" class="button primary" data-i18n="ui/open_accounts"></button>
       </div>
       <div id="upload-error" class="message" role="alert" hidden>
         <h2 id="upload-error-title"></h2>
@@ -64,6 +62,13 @@
           <a id="example-link" class="link" href="demo.csv" download data-i18n="ui/example_file"></a>
           <a id="refused-link" class="skipped-link link" download data-i18n="ui/download_skipped"></a>
         </p>
+      </div>
+      <div class="upload-foot">
+        <p class="lead" data-i18n="ui/upload_lead"></p>
+        <div class="spec">
+          <p class="caption" data-i18n="ui/file_rules"></p>
+          <p class="columns">tx_id, timestamp, from_account, to_account, amount</p>
+        </div>
       </div>
     </div>
   </section>
@@ -77,7 +82,7 @@
   </section>
 
   <main class="panels" id="main">
-    <div class="notice" id="notice" role="alert" hidden>
+    <div class="notice night" id="notice" role="alert" hidden>
       <strong id="notice-title"></strong> <span id="notice-text"></span>
       <button type="button" class="button retry" data-i18n="ui/retry"></button>
     </div>
@@ -121,7 +126,7 @@
           </div>
           <p id="trail-count" class="count"></p>
         </div>
-        <fieldset id="roles" class="roles" hidden><legend data-i18n="ui/filter"></legend></fieldset>
+        <fieldset id="roles" class="roles night" hidden><legend data-i18n="ui/filter"></legend></fieldset>
         <div id="graph" class="graph" tabindex="0" role="application" data-i18n-label="ui/graph_label"></div>
         <p id="graph-cursor" class="sr-only" role="status"></p>
         <p id="trail-note" class="note"></p>
@@ -142,7 +147,7 @@
       </div>
     </section>
 
-    <section class="panel dossier-panel" aria-labelledby="h-dossier">
+    <section class="panel dossier-panel night" id="dossier-panel" aria-labelledby="h-dossier">
       <h2 id="h-dossier"><b>3</b><span data-i18n="ui/dossier"></span></h2>
       <div class="empty" id="dossier-empty">
         <h3 data-i18n="ui/choose_account"></h3>
@@ -183,6 +188,6 @@
     <span><kbd>G</kbd> <span data-i18n="ui/key_graph"></span></span>
     <span><kbd>Esc</kbd> <span data-i18n="ui/key_close"></span></span>
   </footer>
-  <canvas id="wipe" class="wipe" aria-hidden="true" hidden></canvas>
+  <div id="cover" class="cover" aria-hidden="true" hidden></div>
 </body>
 </html>

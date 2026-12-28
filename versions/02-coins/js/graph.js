@@ -1,0 +1,239 @@
+/** Панель 2: граф выбранного счёта и таблица переводов по стрелке. Роли и шаги приходят с сервера. */
+import { $, css, el } from "./dom.js";
+import { fold, ringOrder } from "./fold.js";
+import { dateText, money, shortName } from "./format.js";
+import { plural, t } from "./i18n.js";
+import { revealTrail, stopTrail } from "./motion.js";
+
+const ROLES = ["source", "transit", "receiver", "victim", "normal"];
+const ROW = 62, COLUMN = 104; // меньше нельзя: подписи под узлами налезут друг на друга
+let cy, trail, edge, onOpen;
+let hasReasons = false, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
+
+const icon = (role) => `static/icons/${role}.svg`;
+const nameOf = (node) => (node.group ? t("ui/more_accounts", { size: node.size }) : shortName(node.account));
+
+/** Кольцо: счета по кругу, соседи снаружи рядом со своим счётом. */
+function ringPlaces(ring, nodes, edges, width, height) {
+  const places = {}, rx = width * 0.25, ry = height * 0.25;
+  const put = (name, angle, far) => {
+    places[name] = { x: width / 2 + rx * far * Math.cos(angle), y: height / 2 + ry * far * Math.sin(angle) };
+  };
+  const angleOf = (n) => (n / ring.length - 0.25) * Math.PI * 2, around = new Map(ring.map((name) => [name, []]));
+  ring.forEach((name, n) => put(name, angleOf(n), 1));
+  for (const { account } of nodes.filter((node) => !around.has(node.account))) {
+    const link = edges.find(({ from, to }) => (from === account && around.has(to)) || (to === account && around.has(from)));
+    around.get(link ? (link.from === account ? link.to : link.from) : ring[0]).push(account);
+  }
+  ring.forEach((name, n) => around.get(name).forEach((other, k, all) => put(other, angleOf(n) + (k - (all.length - 1) / 2) * 0.42, 1.78)));
+  return places;
+}
+
+/** Остальные схемы: деньги идут слева направо, кто прислал — слева, кто получил — справа. */
+function flowPlaces(account, nodes, edges, width, height) {
+  const places = { [account]: { x: width / 2, y: height / 2 } };
+  const senders = new Set(edges.filter((one) => one.to === account).map((one) => one.from));
+  for (const [side, group] of [[-1, nodes.filter((node) => senders.has(node.account))],
+    [1, nodes.filter((node) => node.account !== account && !senders.has(node.account))]]) {
+    const inColumn = Math.max(1, Math.floor((height - 20) / ROW)), columns = Math.ceil(group.length / inColumn);
+    const each = Math.ceil(group.length / columns), edgeX = Math.max(width / 2 - 60, COLUMN * (columns + 0.6));
+    group.forEach((node, n) => {
+      const column = Math.floor(n / each), inThis = Math.min(each, group.length - column * each);
+      const gap = Math.min(height / inThis, ROW * 1.7);
+      places[node.account] = { x: width / 2 + side * (edgeX - column * COLUMN),
+        y: height / 2 + (n % each - (inThis - 1) / 2) * gap + (column % 2 ? 12 : -8) };
+    });
+  }
+  return places;
+}
+
+function place() {
+  if (!cy || !cy.width()) return;
+  const { nodes, edges } = view(), width = cy.width(), height = cy.height() - 24, ring = ringOrder(trail);
+  if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 40, nodeRepulsion: 9000, idealEdgeLength: 90 }).run();
+  else {
+    const places = ring.length ? ringPlaces(ring, nodes, edges, width, height) : flowPlaces(trail.account, nodes, edges, width, height);
+    cy.nodes().positions((node) => places[node.id()]);
+    cy.zoom(1).pan({ x: 0, y: 0 });
+  }
+  const box = cy.elements().boundingBox();
+  if (free || box.x1 < 0 || box.y1 < 0 || box.x2 > cy.width() || box.y2 > cy.height()) cy.fit(undefined, 16);
+  if (cy.zoom() > 1) cy.zoom(1).center();
+}
+
+const view = () => (expanded ? trail : fold(trail));
+
+function style() {
+  const text = { "font-family": css("--mono"), "font-size": css("--size-label"), color: css("--text") };
+  return [
+    { selector: "node", style: { ...text, width: 32, height: 32, label: "data(label)", "text-valign": "bottom", "text-margin-y": 4,
+      "background-color": "data(color)", "background-image": "data(icon)", "background-width": 18, "background-height": 18,
+      "text-background-color": css("--bg"), "text-background-opacity": 0.85, "text-background-padding": 1, "overlay-opacity": 0 } },
+    { selector: "node[?group]", style: { "border-width": 2, "border-style": "dashed", "border-color": css("--text"), color: css("--label") } },
+    { selector: "node.opened", style: { width: 42, height: 42, "background-width": 24, "background-height": 24,
+      "outline-width": 3, "outline-offset": 4, "outline-color": css("--text"), "font-weight": 500 } },
+    { selector: "node.cursor", style: { "outline-width": 2, "outline-offset": 3, "outline-style": "dashed", "outline-color": css("--text") } },
+    { selector: "edge", style: { width: 1.5, "line-style": "dashed", "line-dash-pattern": [5, 5], "line-color": css("--edge"),
+      "target-arrow-color": css("--edge"), "target-arrow-shape": "triangle", "arrow-scale": 0.9, "curve-style": "bezier",
+      "source-distance-from-node": 6, "target-distance-from-node": 6, "overlay-opacity": 0 } },
+    { selector: "edge[?step]", style: { ...text, width: 2, "line-color": css("--label"), "target-arrow-color": css("--label"),
+      label: "data(step)", color: css("--bg"), "font-weight": 500, "text-background-color": css("--text"), "text-background-opacity": 1,
+      "text-background-shape": "roundrectangle", "text-background-padding": 4 } },
+    // Много отправителей к одному счёту: цифра у отправителя, иначе посередине они налезают друг на друга
+    { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
+    { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
+  ];
+}
+
+function drawLegend() {
+  const roles = ROLES.filter((role) => trail.nodes.some((node) => node.role === role));
+  $("legend").replaceChildren(...roles.map((role) => {
+    const item = el("li"), mark = el("i");
+    mark.style.setProperty("--role", `var(--role-${role})`);
+    mark.style.backgroundImage = `url("${icon(role)}")`;
+    item.append(mark, t(`roles/${role}`));
+    return item;
+  }));
+  $("roles").replaceChildren($("roles").firstElementChild, ...roles.map((role) => {
+    const label = el("label"), box = el("input");
+    Object.assign(box, { type: "checkbox", checked: !hiddenRoles.has(role) });
+    box.addEventListener("change", () => {
+      hiddenRoles[box.checked ? "delete" : "add"](role);
+      filterRoles();
+    });
+    label.append(box, t(`roles/${role}`));
+    return label;
+  }));
+}
+
+/** Счётчик считает настоящие счета: узел «ещё 17» — это семнадцать. */
+function filterRoles() {
+  for (const node of cy.nodes()) {
+    node.style("display", hiddenRoles.has(node.data("role")) && node.id() !== trail.account ? "none" : "element");
+  }
+  const seen = cy.nodes().filter((node) => node.visible()), links = cy.edges().filter((one) => one.visible());
+  const sum = (items, key) => items.reduce((all, one) => all + (one.data(key) || 1), 0);
+  $("trail-count").textContent = `${plural("ui/accounts_count", sum(seen, "size"))} · ${plural("ui/transfers_count", sum(links, "count"))}`;
+}
+
+function draw() {
+  stopTrail();
+  cy?.destroy();
+  at = -1;
+  const { nodes, edges } = view();
+  cy = window.cytoscape({
+    container: $("graph"), style: style(), minZoom: 0.3, maxZoom: 2.5, boxSelectionEnabled: false, autounselectify: true,
+    elements: [
+      ...nodes.map((node) => ({ data: { id: node.account, label: nameOf(node), role: node.role, group: node.group, size: node.size,
+        color: css(`--role-${node.role}`), icon: icon(node.role) }, classes: node.account === trail.account ? "opened" : "" })),
+      ...edges.map((one, n) => ({ data: { id: `edge:${n}`, source: one.from, target: one.to, step: one.step, count: one.count, n },
+        classes: one.step === 1 && !ringOrder(trail).length ? "gather" : "" })),
+    ],
+  });
+  cy.on("tap", "node", ({ target }) => openNode(target));
+  cy.on("tap", "edge", ({ target }) => drawTransfers(edges[target.data("n")], target));
+  cy.on("mouseover", "node, edge", () => { $("graph").style.cursor = "pointer"; });
+  cy.on("mouseout", "node, edge", () => { $("graph").style.cursor = ""; });
+  const folded = fold(trail).nodes.length < trail.nodes.length;
+  $("show-all").disabled = !folded;
+  $("show-all").setAttribute("aria-pressed", expanded);
+  $("show-all").title = t(expanded ? "ui/show_less" : "ui/show_all");
+  $("show-all").setAttribute("aria-label", $("show-all").title);
+  $("trail-note").textContent = [
+    !hasReasons && t("ui/no_evidence"),
+    trail.hidden_accounts && t("ui/hidden_accounts", { count: trail.hidden_accounts }),
+  ].filter(Boolean).join(" ");
+  drawLegend();
+  filterRoles();
+  place();
+}
+
+function openNode(node) {
+  if (node.data("group")) toggleAll();
+  else onOpen(node.id());
+}
+
+function toggleAll() {
+  expanded = !expanded;
+  closeTransfers();
+  draw();
+}
+
+const ends = (name) => (name.startsWith("group:") ? t("ui/group") : name);
+
+function drawTransfers(next, line) {
+  edge = next;
+  cy.edges().removeClass("opened");
+  line?.addClass("opened");
+  $("transfers").hidden = false;
+  $("transfers-title").textContent = `${ends(edge.from)} → ${ends(edge.to)}: ${money(edge.total_kzt)}`;
+  $("transfers-rows").replaceChildren(...edge.transfers.map(({ timestamp, amount, currency }) => {
+    const row = el("tr");
+    row.append(el("td", "", dateText(timestamp)), el("td", "num", money(amount, currency === "KZT" ? "₸" : currency)));
+    return row;
+  }));
+  $("transfers-note").textContent = edge.transfers.length < edge.count
+    ? t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }) : "";
+}
+
+export function closeTransfers() {
+  if ($("transfers").hidden) return false;
+  $("transfers").hidden = true;
+  edge = null;
+  cy?.edges().removeClass("opened");
+  return true;
+}
+
+export function closeRoles() {
+  if ($("roles").hidden) return false;
+  $("roles").hidden = true;
+  $("filter").setAttribute("aria-expanded", false);
+  return true;
+}
+
+/** Новый счёт: прошлые фильтр и раскрытие к нему не относятся. */
+export function drawTrail(next, scored = false) {
+  $("trail-empty").hidden = Boolean(next);
+  $("trail").hidden = !next;
+  closeTransfers();
+  closeRoles();
+  trail = next;
+  hasReasons = scored;
+  expanded = free = false;
+  hiddenRoles = new Set();
+  if (!trail) return;
+  draw();
+  revealTrail(cy);
+}
+
+/** Сменился язык: граф остаётся как был, меняются подписи. */
+export function redrawTrail() {
+  if (!trail) return;
+  const open = edge;
+  draw();
+  if (open) drawTransfers(open, cy.edges().filter((one) => view().edges[one.data("n")] === open));
+}
+
+export function setUpGraph(open) {
+  onOpen = open;
+  $("layout").addEventListener("click", () => { free = !free; place(); });
+  $("show-all").addEventListener("click", toggleAll);
+  $("filter").addEventListener("click", () => {
+    if (closeRoles()) return;
+    $("roles").hidden = false;
+    $("filter").setAttribute("aria-expanded", true);
+  });
+  $("transfers-close").addEventListener("click", closeTransfers);
+  $("graph").addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key], seen = cy.nodes().filter((node) => node.visible());
+    if (!step && !(event.key === "Enter" && seen[at])) return;
+    event.preventDefault();
+    event.stopPropagation(); // иначе та же стрелка сдвинет и список
+    if (!step) return openNode(seen[at]);
+    at = (at + step + seen.length + (at < 0 && step < 0 ? 1 : 0)) % seen.length;
+    cy.nodes().removeClass("cursor");
+    seen[at].addClass("cursor");
+    $("graph-cursor").textContent = `${seen[at].data("label")}, ${t(`roles/${seen[at].data("role")}`)}`;
+  });
+  new ResizeObserver(() => { cy?.resize(); if (trail) place(); }).observe($("graph"));
+}

@@ -467,7 +467,7 @@ class HttpTest(unittest.TestCase):
     def test_page_and_its_files(self):
         root = "http://" + self.url.split("/")[2]
         for path, kind in (("/", "text/html"), ("/static/i18n/ru.json", "application/json"),
-                           ("/static/js/main.js", "text/javascript"), ("/static/fonts/IBMPlexMono-400-cyrillic-ext.woff2", "font/woff2")):
+                           ("/static/js/main.js", "text/javascript"), ("/static/fonts/RobotoFlex-cyrillic-ext.woff2", "font/woff2")):
             with self.subTest(path=path), build_opener().open(root + path, timeout=10) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
                 self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])

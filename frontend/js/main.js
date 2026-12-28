@@ -6,7 +6,7 @@ import { closeRoles, closeTransfers, drawTrail, redrawTrail, setUpGraph } from "
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
-import { decode, revealDossier, rollTiles, wipe } from "./motion.js";
+import { foldInto, letters, revealDossier, rollTiles } from "./motion.js";
 import { drawUpload, errorText, setUpUpload } from "./upload.js";
 
 const WAIT_MS = 250; // ползунок остановился
@@ -15,9 +15,9 @@ let problem = null, again = null, opening = 0, moving = 0;
 
 function show(view) {
   const was = document.body.dataset.view;
-  if (was === "upload" && view === "main" || was === "main" && view === "upload") wipe();
-  if (was === "start" && view === "upload") decode($("upload-heading"));
   document.body.dataset.view = view;
+  if (was === "upload" && view === "main") foldInto($("dossier-panel"));
+  if (was !== "upload" && view === "upload") letters($("upload-heading"));
 }
 
 function drawProblem() {
