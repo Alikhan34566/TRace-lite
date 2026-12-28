@@ -216,7 +216,17 @@ td { font: 500 var(--size-data)/1.4 var(--mono); }
 .pairs > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
 .pairs dd { font: 500 var(--size-data)/1.4 var(--mono); text-align: right; }
 #skip-reasons dt { font: 400 var(--size-label)/1.4 var(--sans); letter-spacing: 0; text-transform: none; }
-.later { padding-top: var(--s3); color: var(--label); }
+/* Объяснение. Плашка шага такая же, как номер на стрелке графа */
+.explain-text { padding: var(--s3) 0; line-height: 1.55; text-wrap: pretty; overflow-wrap: anywhere; }
+.step-mark { display: inline-grid; place-items: center; min-width: 17px; height: 20px; margin: 0 2px; padding: 0; border: 0; background: var(--text); color: var(--bg); font: 600 var(--size-label)/1 var(--mono); cursor: default; }
+.step-row { white-space: nowrap; }
+.step-mark.hinted { outline: 1px solid var(--text); outline-offset: 1px; }
+#explain .caption { color: var(--label); }
+#explain-note { text-wrap: balance; }
+.explain-wait { min-height: calc(var(--row) * 10); padding-top: var(--s4); animation: wait 0s 0.15s backwards; } /* быстрый ответ: полосы не успевают мелькнуть. Высота как у готового текста: «Причины» ниже не прыгают */
+.explain-wait i { display: block; height: 10px; margin-bottom: var(--s3); background: var(--selected); }
+.explain-wait i:nth-child(3) { width: 60%; }
+@keyframes wait { from { visibility: hidden; } }
 
 /* Цифры одной ширины. Стоит после правил с font: оно сбрасывает эту настройку */
 #list li, td, .tiles b, .threshold output, .reasons .points, .pairs dd, .flow dd { font-variant-numeric: tabular-nums; }

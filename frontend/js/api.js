@@ -32,6 +32,7 @@ async function get(path, options) {
 export const getSummary = (threshold) => get(threshold === undefined ? "api/summary" : `api/summary?threshold=${threshold}`);
 export const getAccounts = () => get("api/accounts?limit=500");
 export const getAccount = (account) => get(`api/accounts/${encodeURIComponent(account)}`);
+export const getExplanation = (account, lang) => get(`api/accounts/${encodeURIComponent(account)}/explain?lang=${lang}`);
 export const getTrail = (account) => get(`api/trail?account=${encodeURIComponent(account)}`);
 
 export function sendFile(file) {

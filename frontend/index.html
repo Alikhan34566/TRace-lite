@@ -173,6 +173,17 @@
           <p id="card-level" class="caption"></p>
           <dl id="flow" class="flow"></dl>
         </div>
+        <section id="explain">
+          <h3 data-i18n="ui/explanation"></h3>
+          <div id="explain-wait" class="explain-wait" role="status"><i></i><i></i><i></i><p class="caption" data-i18n="ui/explaining"></p></div>
+          <p id="explain-text" class="explain-text" aria-live="polite" hidden></p>
+          <p id="explain-source" class="caption" hidden></p>
+          <p id="explain-note" class="small" data-i18n="ui/explain_note" hidden></p>
+          <div id="explain-error" role="alert" hidden>
+            <p id="explain-error-text" class="explain-text"></p>
+            <button type="button" id="explain-retry" class="link" data-i18n="ui/retry"></button>
+          </div>
+        </section>
         <section>
           <h3 data-i18n="ui/reasons"></h3>
           <ul id="reasons" class="reasons"></ul>
@@ -186,10 +197,6 @@
         <section>
           <h3 data-i18n="ui/summary"></h3>
           <dl id="summary" class="pairs"></dl>
-        </section>
-        <section>
-          <h3 data-i18n="ui/explanation"></h3>
-          <p class="later" data-i18n="ui/explanation_later"></p>
         </section>
       </div>
     </section>

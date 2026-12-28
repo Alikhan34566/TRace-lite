@@ -527,6 +527,66 @@ class HttpTest(unittest.TestCase):
                 self.assert_error(self.ask(path), "bad_request")
         self.assert_error(self.ask("accounts/NOBODY"), "account_not_found")
 
+    RING = "\n".join(["tx_id,timestamp,from_account,to_account,amount",
+                      *(f"{n},2026-11-0{n + 1} 10:00:00,ACC1000{n},ACC1000{(n + 1) % 3},900000" for n in range(3))])
+
+    def explain(self, account="ACC10000", lang="ru"):
+        status, body = self.ask(f"accounts/{account}/explain?lang={lang}")
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def test_explanation_without_keys_is_a_template(self):
+        self.ask("upload", self.RING)
+        for lang, word in (("ru", "Похоже на кольцо"), ("kz", "тұйық тізбекке ұқсайды")):
+            answer = self.explain(lang=lang)
+            self.assertEqual((set(answer), answer["source"], answer["steps_used"]), ({"text", "steps_used", "source"}, "template", [1, 2, 3]))
+            self.assertIn(word, answer["text"])
+        self.assertEqual(json.loads(self.ask("accounts/ACC10000/explain")[1]), self.explain())  # язык по умолчанию
+
+    def test_explanation_errors(self):
+        self.assert_error(self.ask("accounts/ACC10000/explain"), "no_file")
+        self.ask("upload", self.RING)
+        self.assert_error(self.ask("accounts/ACC10000/explain?lang=en"), "bad_language")
+        self.assert_error(self.ask("accounts/NOBODY/explain"), "account_not_found")
+        self.assert_error(self.ask("accounts/ACC10000/explain", browser=build_opener()), "no_file")
+
+    def test_explanation_cache_belongs_to_the_file(self):
+        good = "Деньги прошли по кругу из 3 счетов. Счёт ACC10000 требует проверки."
+        with mock.patch("backend.explain.ask", return_value=good) as ask:
+            self.ask("upload", self.RING)
+            self.assertEqual([self.explain(name)["source"] for name in ("ACC10000", "acc10000")], ["gemini"] * 2)
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(self.ask("upload", "tx_id\n1")[0], 400)  # файл не приняли, прошлые данные на месте
+            self.explain()
+            self.assertEqual(ask.call_count, 1)
+            self.ask("upload", self.RING)
+            self.explain()
+            self.assertEqual(ask.call_count, 2)
+
+    def test_late_answer_does_not_get_into_the_new_file(self):
+        def slow(*_):
+            asked.set()
+            loaded.wait(10)
+            return "Деньги прошли по кругу из 3 счетов. Счёт ACC10000 требует проверки."
+        asked, loaded, late = threading.Event(), threading.Event(), []
+        self.ask("upload", self.RING)
+        with mock.patch("backend.explain.ask", slow):
+            thread = threading.Thread(target=lambda: late.append(self.explain()))
+            thread.start()
+            self.assertTrue(asked.wait(10))
+            self.ask("upload", self.RING.replace("900000", "800000"))
+            loaded.set()
+            thread.join(10)
+        self.assertEqual(late[0]["source"], "gemini")
+        self.assertEqual(self.explain()["source"], "template")  # новый файл: ключей нет, старого ответа тоже
+
+    def test_explanations_have_their_own_limit(self):
+        self.ask("upload", self.RING)
+        with mock.patch("backend.main.monotonic", return_value=0), mock.patch("backend.main.EXPLAINS_PER_MINUTE", 2):
+            main.hits.clear()
+            self.assertEqual([self.ask("accounts/ACC10000/explain")[0] for _ in range(3)], [200, 200, 429])
+            self.assertEqual(self.ask("accounts")[0], 200)
+
     def test_account_number_in_other_case(self):
         self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,Acc1,B,10\n2,2026-11-01,b,Acc1,10")
         self.assertEqual(json.loads(self.ask("accounts/aCC1")[1])["account"], "Acc1")

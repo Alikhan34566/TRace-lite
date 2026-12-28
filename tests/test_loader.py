@@ -218,7 +218,7 @@ class TextsTest(unittest.TestCase):
         errors = {"missing_columns", "duplicate_columns", "empty_file", "not_csv", "file_too_large", "too_many_broken",
                   "too_many_rows", "too_many_columns", "line_too_long",
                   "no_file", "bad_request", "foreign_site", "storage_full", "account_not_found",
-                  "not_found", "internal_error", "session_expired",
+                  "not_found", "internal_error", "session_expired", "bad_language",
                   "too_many_requests", "server_busy"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))

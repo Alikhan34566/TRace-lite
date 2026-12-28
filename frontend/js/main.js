@@ -2,8 +2,9 @@
 import { ApiError, getAccount, getAccounts, getSummary, getTrail } from "./api.js";
 import { $ } from "./dom.js";
 import { drawDossier } from "./dossier.js";
+import { clearExplanation, hintStep, loadExplanation, setUpExplanation } from "./explain.js";
 import { isExtra, reasonParts } from "./format.js";
-import { closeRoles, closeTransfers, drawTrail, nextTransfers, redrawTrail, setUpGraph } from "./graph.js";
+import { closeRoles, closeTransfers, drawTrail, hintEdges, nextTransfers, redrawTrail, setUpGraph } from "./graph.js";
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
@@ -84,6 +85,7 @@ async function openMain() {
   show("main");
   drawTrail(null);
   drawDossier(null);
+  clearExplanation();
   drawList(listData());
   stepCursor(0);
   $("list").focus();
@@ -111,6 +113,7 @@ function openAccount(account) {
     revealDossier(card);
     drawLead();
     drawTrail(trail, card.reasons.length > 0, card.summary.counterparties);
+    loadExplanation(card.account); // не ждём: LLM отвечает секунды
     $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
   });
@@ -122,6 +125,7 @@ function closeAccount() {
   syncCommand();
   markOpened(null);
   drawDossier(null);
+  clearExplanation();
   drawTrail(null);
 }
 
@@ -163,6 +167,7 @@ function redraw() {
   drawDossier(state.card, state.summary.threshold);
   drawLead();
   redrawTrail();
+  if (state.card) loadExplanation(state.card.account);
 }
 
 function goBack() {
@@ -196,7 +201,8 @@ function onKey(event) {
 }
 
 setUpUpload(() => attempt(openMain));
-setUpGraph(openAccount);
+setUpGraph(openAccount, hintStep);
+setUpExplanation(hintEdges);
 addEventListener("keydown", onKey);
 $("list").addEventListener("click", ({ target }) => {
   const row = target.closest("li");

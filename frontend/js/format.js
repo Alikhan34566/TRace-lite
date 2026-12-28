@@ -61,3 +61,15 @@ export function shortReason(reason) {
     [name, typeof value !== "number" ? value : value > 0 && value < 1 ? "<1" : Math.trunc(value)]);
   return t(`short/${reason.reason_key}`, Object.fromEntries(facts));
 }
+
+/** Объяснение по кусочкам: обычный текст и номера шагов. Номер, которого нет в steps, остаётся текстом. */
+export function splitSteps(text, steps) {
+  const parts = [];
+  for (const piece of text.replace(/(?<=\d) (?=\d{3}(?!\d)|₸)/g, SPACE).split(/([①-⑳])/)) {
+    const step = /^[①-⑳]$/.test(piece) ? piece.charCodeAt(0) - 0x245f : 0;
+    if (steps.includes(step)) parts.push({ step });
+    else if (parts.at(-1)?.text) parts.at(-1).text += piece;
+    else if (piece) parts.push({ text: piece });
+  }
+  return parts;
+}

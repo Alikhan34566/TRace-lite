@@ -11,7 +11,7 @@ const TIGHT = 78; // столбцы ближе уже не ставим: под�
 const SIDE = 44; // от края панели до середины крайнего узла: половина подписи и запас
 const ROOMY = 600, LARGEST = 1.35; // px: панель больше этого, и граф растёт вместе с ней, но не сильнее чем в 1,35 раза
 const READABLE = 12; // px: мельче подписи не сжимаем, дальше граф двигают мышью
-let cy, trail, edge, onOpen;
+let cy, trail, edge, onOpen, onHint;
 let hasReasons = false, partners = 0, expanded = false, free = false, hiddenRoles = new Set(), at = -1;
 
 const icon = (role) => `static/icons/${role}.svg`;
@@ -144,7 +144,7 @@ function style() {
     { selector: "edge.gather", style: { label: "", "source-label": "data(step)", "source-text-offset": 34 } },
     { selector: "edge.scatter", style: { label: "", "target-label": "data(step)", "target-text-offset": 34 } },
     { selector: "edge.quiet", style: { "source-label": "", "target-label": "" } },
-    { selector: "edge.opened, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
+    { selector: "edge.opened, edge.hinted, edge:active", style: { width: 3, "line-color": css("--text"), "target-arrow-color": css("--text") } },
   ];
 }
 
@@ -202,6 +202,8 @@ function draw() {
   cy.on("tap", "edge", ({ target }) => drawTransfers(edges[target.data("n")], target));
   cy.on("mouseover", "node, edge", () => { $("graph").style.cursor = "pointer"; });
   cy.on("mouseout", "node, edge", () => { $("graph").style.cursor = ""; });
+  cy.on("mouseover", "edge", ({ target }) => onHint(target.data("step") ?? null));
+  cy.on("mouseout", "edge", () => onHint(null));
   const folded = fold(trail).nodes.length < trail.nodes.length;
   $("show-all").disabled = !folded;
   $("show-all").setAttribute("aria-pressed", expanded);
@@ -294,8 +296,15 @@ export function redrawTrail() {
   if (open) drawTransfers(open, cy.edges().filter((one) => view().edges[one.data("n")] === open));
 }
 
-export function setUpGraph(open) {
+/** Плашка шага в объяснении: подсвечиваем все стрелки этого шага. */
+export function hintEdges(step) {
+  cy?.edges().removeClass("hinted");
+  if (step) cy?.edges(`[step = ${step}]`).addClass("hinted");
+}
+
+export function setUpGraph(open, hint) {
   onOpen = open;
+  onHint = hint;
   $("layout").addEventListener("click", () => { free = !free; place(); });
   $("show-all").addEventListener("click", toggleAll);
   $("filter").addEventListener("click", () => {
@@ -304,6 +313,7 @@ export function setUpGraph(open) {
     $("filter").setAttribute("aria-expanded", true);
   });
   $("transfers-close").addEventListener("click", closeTransfers);
+  $("graph").addEventListener("mouseleave", () => onHint(null)); // за краем графа Cytoscape о мыши уже не сообщает
   $("graph").addEventListener("keydown", (event) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key], seen = cy.nodes().filter((node) => node.visible());
     if (!step && !(event.key === "Enter" && seen[at])) return;

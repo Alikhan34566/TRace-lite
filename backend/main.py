@@ -22,10 +22,11 @@ from starlette.requests import ClientDisconnect
 
 from backend import sessions
 from backend.config import (
-    LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REFUSE_SECONDS, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS,
+    EXPLAINS_PER_MINUTE, LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REFUSE_SECONDS, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS,
     UPLOAD_WAIT_SECONDS, UPLOADS_AT_ONCE, UPLOADS_PER_MINUTE,
 )
 from backend.deadline import BodyDeadline
+from backend.explain import LANGUAGES, explain
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv
 from backend.scoring import run_rules, score_accounts
@@ -51,7 +52,7 @@ mimetypes.add_type("font/woff2", ".woff2")
 app.mount("/static", StaticFiles(directory=FRONTEND))
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
 upload_slots = BoundedSemaphore(UPLOADS_AT_ONCE)
-hits = Counter()  # (минута, адрес, загрузка ли) -> сколько запросов
+hits = Counter()  # (минута, адрес, вид запроса) -> сколько запросов
 
 
 def client_address(request):
@@ -71,11 +72,17 @@ def too_many(request):
     """Считает запрос и говорит, исчерпал ли адрес лимит этой минуты."""
     address = client_address(request)
     # shortcut: минуты отсчитываются по часам, на их стыке пройдёт двойной лимит; скользящее окно, если станет мешать
-    minute, uploading = int(monotonic() // 60), request.url.path == "/api/upload"
+    minute, path = int(monotonic() // 60), request.url.path
+    if path == "/api/upload":
+        kind, limit = "upload", UPLOADS_PER_MINUTE
+    elif path.startswith("/api/accounts/") and path.endswith("/explain"):
+        kind, limit = "explain", EXPLAINS_PER_MINUTE
+    else:
+        kind, limit = "other", REQUESTS_PER_MINUTE
     if hits and next(iter(hits))[0] != minute:
         hits.clear()
-    hits[minute, address, uploading] += 1
-    return hits[minute, address, uploading] > (UPLOADS_PER_MINUTE if uploading else REQUESTS_PER_MINUTE)
+    hits[minute, address, kind] += 1
+    return hits[minute, address, kind] > limit
 
 
 async def refuse(request, status, code, headers=None, **details):
@@ -269,6 +276,14 @@ def find_account(session, name):
     if len(same) != 1:
         raise LoadError("account_not_found", account=name)
     return same[0]
+
+
+@app.get("/api/accounts/{account_id:path}/explain")  # выше карточки счёта: её адрес забрал бы и этот
+def account_explanation(session: Loaded, account_id: str, lang: str = "ru"):
+    """Объяснение словами: текст, номера шагов в нём и кто его написал: gemini, groq или template."""
+    if lang not in LANGUAGES:
+        raise LoadError("bad_language")
+    return explain(session, find_account(session, account_id), lang)
 
 
 @app.get("/api/accounts/{account_id:path}")

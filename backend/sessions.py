@@ -17,6 +17,7 @@ class Session:
     skipped_rows: object = None  # из последнего файла, даже если его не приняли: так видно, что исправить
     address: str = ""  # IP посетителя: место освобождаем за счёт того, кто занял больше всех
     used_at: float = field(default_factory=lambda: monotonic())
+    explanations: dict = field(default_factory=dict)  # (счёт, язык) -> (ответ, до какого времени годен); новый файл начинает с пустого
 
     def size(self):
         return sum(len(part) for part in (self.table, self.cards, self.skipped_rows) if part is not None)

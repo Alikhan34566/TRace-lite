@@ -21,6 +21,7 @@ MAX_STORED_ITEMS = 200_000  # строк, счетов и пропущенных
 # Лимиты на один IP-адрес: люди в одной сети Wi-Fi делят их между собой
 UPLOADS_PER_MINUTE = 10
 REQUESTS_PER_MINUTE = 600  # остальные запросы: ползунок порога шлёт их много
+EXPLAINS_PER_MINUTE = 60  # объяснения считаем отдельно: за каждым может стоять запрос к LLM
 UPLOAD_WAIT_SECONDS = 5  # столько ждём, пока досчитается чужой файл, потом отвечаем «сервер занят»
 UPLOADS_AT_ONCE = 6  # одна загрузка считается, остальные ждут; лишним отказываем сразу, иначе они заняли бы все потоки сервера
 BODY_SECONDS = 120  # за столько должен прийти весь запрос: 10 МБ при 1 Мбит/с идут около 85 с
@@ -129,3 +130,23 @@ LEVEL_RED = 70
 # Передача риска тому, кто получил деньги от красного счёта; сколько баллов: WEIGHTS["propagation"]
 PROPAGATION_MIN_SHARE = 0.5  # от источника пришла хотя бы такая доля входящих денег
 PROPAGATION_LOW_MAX = 69  # выше этого не поднимаем счёт, который сам не дотянул до жёлтого
+
+# Объяснение через LLM. Провайдеров спрашиваем по порядку; адреса и модели проверены по документации 28.12.2026
+LLM_TIMEOUT_SECONDS = 8  # на весь ответ одного провайдера
+LLM_MAX_TOKENS = 1000  # у Gemini сюда входят и «мысли»: при 300 ответ мог бы прийти пустым
+EXPLAINS_AT_ONCE = 8  # столько объяснений ждут LLM одновременно, остальным сразу шаблон: ожидание занимает поток сервера
+EXPLAIN_RETRY_SECONDS = 60  # провайдеры не ответили: столько показываем шаблон, потом спрашиваем снова
+PROVIDERS = {
+    "gemini": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "key_name": "GEMINI_API_KEY",
+        # 28.12.2026 gemini-3.6-flash не ответила и за 40 с, а эта за 2,4 и 5,9 с. Температуры нет: новые модели её не учитывают
+        "body": {"model": "gemini-3.5-flash-lite", "reasoning_effort": "minimal", "max_tokens": LLM_MAX_TOKENS},
+    },
+    "groq": {
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "key_name": "GROQ_API_KEY",
+        "body": {"model": "openai/gpt-oss-120b", "reasoning_effort": "low", "include_reasoning": False, "temperature": 0.2,
+                 "max_completion_tokens": LLM_MAX_TOKENS},
+    },
+}
