@@ -68,7 +68,7 @@ TX003,2026-12-01 14:05,ACC20001,ACC30001,400,USD
 
 ## Файл results.csv
 
-`results.csv` в корне: оценки всех счетов из `transactions.csv`. Колонки: `account_id`, `risk_score` (0–100), `is_suspicious` (1, если оценка от 40), `reason`. Пересобрать:
+`results.csv` в корне: оценка каждого перевода из `transactions.csv`. Колонки: `transaction_id` и `risk_score` (0–100). Система оценивает счета, поэтому перевод, который служит основанием оценки, получает оценку своего счёта (из нескольких самую высокую), а остальные переводы 0. Пересобрать:
 
 ```powershell
 python tools/make_result.py transactions.csv
