@@ -24,9 +24,10 @@ from starlette.requests import ClientDisconnect
 
 from backend import sessions
 from backend.config import (
-    EXPLAINS_PER_MINUTE, LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, MAX_ROWS, PRODUCTION, REFUSE_SECONDS,
+    EXPLAINS_PER_MINUTE, LEVEL_RED, LEVEL_YELLOW, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, MAX_ROWS, PRODUCTION, REFUSE_SECONDS,
     REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS, UPLOADS_AT_ONCE, UPLOADS_PER_MINUTE,
 )
+from backend.crypto import find_links, load_crypto
 from backend.deadline import BodyDeadline
 from backend.explain import LANGUAGES, explain
 from backend.graph import build_graph
@@ -80,7 +81,7 @@ def too_many(request):
     """
     global swept_at
     address, now, path = client_address(request), monotonic(), request.url.path
-    if path in ("/api/upload", "/api/labels"):
+    if request.method == "POST" and path in ("/api/upload", "/api/labels", "/api/crypto"):  # GET /api/crypto только читает
         kind, limit = "upload", UPLOADS_PER_MINUTE
     elif path.startswith("/api/accounts/") and path.endswith("/explain"):
         kind, limit = "explain", EXPLAINS_PER_MINUTE
@@ -234,6 +235,12 @@ def demo_labels():
     return FileResponse(FRONTEND.parent / "data" / "answers.csv", media_type="text/csv", filename="demo_labels.csv")
 
 
+@app.get("/demo_crypto.csv")
+def demo_crypto():
+    """Криптопереводы к демо-файлу."""
+    return FileResponse(FRONTEND.parent / "data" / "demo_crypto.csv", media_type="text/csv", filename="demo_crypto.csv")
+
+
 @app.post("/api/upload")
 def upload(file: UploadFile, request: Request):
     session_id = request.cookies.get(COOKIE)
@@ -269,6 +276,26 @@ def upload_labels(file: UploadFile, request: Request):
         if sessions.save(request.cookies.get(COOKIE), replace(session, labels=labels)) is None:
             raise LoadError("storage_full")
     return report
+
+
+@app.post("/api/crypto")
+def upload_crypto(file: UploadFile, request: Request):
+    """Криптопереводы к уже загруженному файлу. На оценки не влияют, при ошибке остаются прошлые связи."""
+    if file.size > MAX_FILE_MB * 1024 * 1024:
+        raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
+    with upload_turn():
+        session = loaded_session(own_session(request))  # в очереди: как и у разметки
+        coins, report = load_crypto(file.file.read())
+        links = find_links(session.table, coins, [name for name, card in session.cards.items() if card["score"] >= LEVEL_YELLOW])
+        if sessions.save(request.cookies.get(COOKIE), replace(session, crypto=links)) is None:
+            raise LoadError("storage_full")
+    return report
+
+
+@app.get("/api/crypto")
+def crypto_links(session: Loaded):
+    """Связи всех счетов без самих переводов. null: крипто-файл не загружали."""
+    return session.crypto and [{name: link[name] for name in ("account", "wallet", "match_count", "total_kzt")} for link in session.crypto]
 
 
 def safe_cell(value):
@@ -358,6 +385,13 @@ def account_report(session: Loaded, account_id: str, lang: Literal["ru", "kz"] =
                  "tx_id", "timestamp", "from_account", "to_account", "amount", "currency", "amount_kzt"))))
     # Буквы не из латиницы в заголовок ответа не помещаются
     return csv_file([header, *(map(safe_cell, row) for row in rows)], f"trace_{re.sub(r'[^A-Za-z0-9_-]', '_', name)}.csv")
+
+
+@app.get("/api/accounts/{account_id:path}/crypto")
+def account_crypto(session: Loaded, account_id: str):
+    """Связи счёта с переводами. null: крипто-файл не загружали."""
+    name = find_account(session, account_id)
+    return session.crypto and [link for link in session.crypto if link["account"] == name]
 
 
 @app.get("/api/accounts/{account_id:path}")

@@ -2,6 +2,7 @@
 __pycache__/
 graphify-out/
 tests/tmp/
+data/*_labels.csv
 docs/demo/
 docs/docs ref/
 *.zip

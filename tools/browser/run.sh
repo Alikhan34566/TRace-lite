@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Проверки экрана в настоящем браузере. Нужен playwright-cli. Запуск из корня проекта: bash tools/browser/run.sh
-# Поднимает временные серверы на портах 8018-8032: на одном сработал бы лимит загрузок в минуту.
+# Поднимает временные серверы на портах 8018-8034: на одном сработал бы лимит загрузок в минуту.
 export GEMINI_API_KEY= GROQ_API_KEY= # настоящих запросов к LLM здесь нет: пустой ключ важнее .env
 root="$(pwd)"; work="$(mktemp -d)"; mkdir "$work/shots"; cp "$root"/tools/browser/files/*.csv "$work"; pids=
 trap 'kill $pids 2>/dev/null' EXIT
-for port in 8018 8019 8020 8021 8022 8023 8024 8025 8026 8027 8028 8029 8030 8031 8032; do python -m uvicorn backend.main:app --port $port >"$work/$port.log" 2>&1 & pids="$pids $!"; done
-for port in 8018 8019 8020 8021 8022 8023 8024 8025 8026 8027 8028 8029 8030 8031 8032; do curl -s --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null "http://127.0.0.1:$port/"; done
+for port in 8018 8019 8020 8021 8022 8023 8024 8025 8026 8027 8028 8029 8030 8031 8032 8033 8034; do python -m uvicorn backend.main:app --port $port >"$work/$port.log" 2>&1 & pids="$pids $!"; done
+for port in 8018 8019 8020 8021 8022 8023 8024 8025 8026 8027 8028 8029 8030 8031 8032 8033 8034; do curl -s --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null "http://127.0.0.1:$port/"; done
 cd "$work"
 check() { # имя, порт, ширина, высота, файл проверки
   sed "s#BASE#http://127.0.0.1:$2/#g" "$root/tools/browser/$5.js" > "$1.js"
@@ -30,12 +30,14 @@ evidence 8029 1366 768 evidence
 evidence-wide 8030 1920 1080 evidence
 report 8031 1366 768 report
 report-wide 8032 1920 1080 report
+crypto 8033 1366 768 crypto
+crypto-wide 8034 1920 1080 crypto
 narrow 8022 390 800 narrow
 LIST
 [ -z "$runs" ] || wait $runs # wait без номеров ждал бы и серверы, а они сами не закончатся
 check motion 8021 1366 768 motion # одна: мерит время анимаций
 bad=0
-for name in laptop projector failures motion explain path path-stop path-wide quality quality-wide evidence evidence-wide report report-wide; do
+for name in laptop projector failures motion explain path path-stop path-wide quality quality-wide evidence evidence-wide report report-wide crypto crypto-wide; do
   passed=$(grep -o 'ok   ' "$name.txt" | wc -l); echo "$name: прошло $passed"
   if [ "$passed" = 0 ] || grep -qE 'FAIL |### Error' "$name.txt"; then bad=1; grep -oE 'FAIL [^\\]*' "$name.txt" || head -5 "$name.txt"; fi
 done

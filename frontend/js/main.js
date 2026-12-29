@@ -1,5 +1,6 @@
 /** Состояние экрана, клавиши и связь панелей между собой. */
-import { ApiError, getAccount, getAccounts, getDemo, getSummary, getTrail } from "./api.js";
+import { ApiError, getAccount, getAccountCrypto, getAccounts, getCrypto, getDemo, getSummary, getTrail } from "./api.js";
+import { drawCrypto, hasCrypto, resetCrypto, takeCrypto } from "./crypto.js";
 import { $ } from "./dom.js";
 import { drawDossier } from "./dossier.js";
 import { clearExplanation, hintStep, loadExplanation, setUpExplanation } from "./explain.js";
@@ -80,11 +81,12 @@ function drawLead() {
 const listData = () => ({ ...state, opened: state.card?.account });
 
 async function openMain() {
-  const [summary, accounts] = await Promise.all([getSummary(), getAccounts()]);
+  const [summary, accounts, links] = await Promise.all([getSummary(), getAccounts(), getCrypto()]);
   opening += 1;
   Object.assign(state, { summary, accounts, startThreshold: summary.threshold, filter: "all", card: null });
   drawThreshold(summary.threshold);
   drawQuality({ labelled: summary.has_labels, found: null, report: null, error: null }); // разметка была к прошлому файлу
+  resetCrypto(links);
   $("command-input").value = "";
   commandError();
   show("main");
@@ -101,9 +103,9 @@ function openAccount(account) {
   const mine = ++opening;
   opens += 1;
   return lastOpen = attempt(async () => {
-    let card, trail;
+    let card, trail, own;
     try {
-      [card, trail] = await Promise.all([getAccount(account), getTrail(account)]);
+      [card, trail, own] = await Promise.all([getAccount(account), getTrail(account), hasCrypto() ? getAccountCrypto(account) : null]);
     } catch (error) {
       if (mine !== opening) return;
       if (error.code !== "account_not_found") throw error;
@@ -116,6 +118,7 @@ function openAccount(account) {
     syncCommand();
     markOpened(card.account); // номер мог быть набран в другом регистре
     drawDossier(card, state.summary.threshold);
+    drawCrypto({ card, own });
     revealDossier(card);
     drawLead();
     drawTrail(trail, card.reasons.length > 0, card.summary.counterparties);
@@ -145,6 +148,16 @@ function closeAccount() {
   drawDossier(null);
   clearExplanation();
   drawTrail(null);
+}
+
+/** Крипто-файл загрузили при открытом счёте: его раздел в досье дорисовываем, остальное не трогаем. */
+async function loadCrypto(getFile) {
+  if (!(await takeCrypto(getFile))) return;
+  await lastOpen; // этот счёт могли начать открывать ещё до связей
+  const { card } = state;
+  if (!card) return;
+  const own = await getAccountCrypto(card.account);
+  if (card === state.card) drawCrypto({ card, own });
 }
 
 /** Порог один на оба экрана. */
@@ -185,6 +198,7 @@ function redraw() {
   for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang === savedLang());
   drawUpload();
   drawQuality();
+  drawCrypto();
   drawProblem();
   commandError();
   if (!state.summary) return;
@@ -265,6 +279,16 @@ $("labels-file").addEventListener("change", ({ target }) => {
   const [file] = target.files;
   if (file) attempt(() => takeLabels(() => file));
   target.value = ""; // иначе тот же исправленный файл второй раз не выберется
+});
+$("choose-crypto").addEventListener("click", () => $("crypto-file").click());
+$("demo-crypto").addEventListener("click", () => attempt(() => loadCrypto(() => getDemo("demo_crypto.csv"))));
+$("crypto-file").addEventListener("change", ({ target }) => {
+  const [file] = target.files;
+  if (file) attempt(() => loadCrypto(() => file));
+  target.value = ""; // иначе тот же исправленный файл второй раз не выберется
+});
+$("crypto-accounts").addEventListener("click", ({ target }) => {
+  if (target.dataset.account) openAccount(target.dataset.account);
 });
 $("quality").addEventListener("click", ({ target }) => {
   const { account } = target.dataset;

@@ -35,6 +35,10 @@ export const getAccount = (account) => get(`api/accounts/${encodeURIComponent(ac
 export const getExplanation = (account, lang) => get(`api/accounts/${encodeURIComponent(account)}/explain?lang=${lang}`);
 export const getTrail = (account) => get(`api/trail?account=${encodeURIComponent(account)}`);
 
+/** null: крипто-файл не загружали. */
+export const getCrypto = () => get("api/crypto");
+export const getAccountCrypto = (account) => get(`api/accounts/${encodeURIComponent(account)}/crypto`);
+
 export const getMetrics = (threshold) => get(`api/metrics?threshold=${threshold}`);
 
 export function sendFile(file, path = "api/upload") {

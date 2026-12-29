@@ -20,9 +20,11 @@ class Session:
     explanations: dict = field(default_factory=dict)  # (счёт, язык) -> (ответ, до какого времени годен); новый файл начинает с пустого
     asking: dict = field(default_factory=dict)  # (счёт, язык) -> замок, пока LLM думает
     labels: object = None  # счёт -> схема из разметки, только для экрана «Качество»; новый файл начинает без неё
+    crypto: object = None  # связи с кошельками; сами криптопереводы не храним, новый файл начинает без связей
 
     def size(self):
-        return sum(len(part) for part in (self.table, self.cards, self.skipped_rows, self.labels) if part is not None)
+        parts = sum(len(part) for part in (self.table, self.cards, self.skipped_rows, self.labels) if part is not None)
+        return parts + sum(link["match_count"] for link in self.crypto or ())
 
 
 RUN = secrets.token_hex(4)  # метка запуска в начале id: по ней видно, что данные пропали из-за перезапуска

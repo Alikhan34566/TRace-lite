@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from backend.crypto import REASONS as CRYPTO_REASONS
 from backend.loader import REASONS, LoadError, load_csv, load_labels
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -220,11 +221,11 @@ class TextsTest(unittest.TestCase):
                   "no_file", "bad_request", "foreign_site", "storage_full", "account_not_found",
                   "not_found", "internal_error", "session_expired", "bad_language",
                   "too_many_rows_demo", "server_restarted",
-                  "too_many_requests", "server_busy", "no_labels"}
+                  "too_many_requests", "server_busy", "no_labels", "too_many_candidates"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)
-            self.assertEqual(set(texts["skip_reasons"]), {*REASONS, "bad_label"})
+            self.assertEqual(set(texts["skip_reasons"]), {*REASONS, *CRYPTO_REASONS, "bad_label"})
             self.assertIn("{unchecked}", texts["rule_warnings"]["unchecked"])
             self.assertIn("{without_time}", texts["upload_warnings"]["without_time"])
             for key, facts in (("transit.reason", ["share_out_percent", "hours"]), ("transit.no_time", ["share_out_percent"]),

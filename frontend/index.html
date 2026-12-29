@@ -118,6 +118,18 @@
       <p id="list-note" class="note" role="status"></p>
       <div class="list-box"><ul id="list" role="listbox" tabindex="0" aria-labelledby="h-list"></ul></div>
       <p id="list-more" class="note"></p>
+      <div class="crypto">
+        <div class="actions">
+          <input type="file" id="crypto-file" accept=".csv,text/csv" hidden>
+          <button type="button" id="choose-crypto" class="button" data-i18n="crypto/upload" aria-describedby="crypto-columns"></button>
+          <button type="button" id="demo-crypto" class="button" data-i18n="crypto/demo"></button>
+        </div>
+        <p id="crypto-columns" class="sr-only" data-i18n="crypto/columns"></p>
+        <p id="crypto-status" role="status"></p>
+        <p id="crypto-error" class="small" role="alert"></p>
+        <p id="crypto-skipped" class="small"></p>
+        <ul id="crypto-accounts"></ul>
+      </div>
     </section>
 
     <section class="panel trail-panel" aria-labelledby="h-trail">
@@ -213,6 +225,11 @@
           <p class="small" data-i18n="ui/extras_why"></p>
           <ul id="extras" class="reasons"></ul>
           <p id="capped" class="small"></p>
+        </section>
+        <section id="crypto-block" hidden>
+          <h3 data-i18n="crypto/title"></h3>
+          <p id="crypto-note" class="small"></p>
+          <div id="crypto-links"></div>
         </section>
         <section>
           <h3 data-i18n="ui/summary"></h3>

@@ -652,6 +652,96 @@ class HttpTest(unittest.TestCase):
             status, body = self.ask("demo_labels.csv")
         self.assertEqual((status, body), (200, (main.FRONTEND.parent / "data" / "answers.csv").read_bytes()))
 
+    # Дробление, оценка от 40: шесть переводов по 900 000 ₸ за три дня
+    BANK = "\n".join(["tx_id,timestamp,from_account,to_account,amount",
+                      *(f"{n},2026-11-0{n // 2 + 1} {10 + n % 2 * 4}:00:00,ACC10000,ACC10001,900000" for n in range(6))])
+    # Каждый день через 10 минут после первого перевода на кошелёк приходит столько же по курсу 500
+    CRYPTO = "\n".join(["tx_id,timestamp,from_wallet,to_wallet,amount,currency",
+                        *(f"C{n},2026-11-0{n + 1} 10:10:00,S,<img src=x>,1800,USDT" for n in range(3))])
+
+    def crypto(self, path="crypto", **options):
+        status, body = self.ask(path, **options)
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def test_crypto_links_of_risky_accounts(self):
+        self.ask("upload", self.BANK)
+        self.assertEqual([self.crypto(), self.crypto("accounts/ACC10000/crypto")], [None, None])  # ещё не загружали
+        status, body = self.ask("crypto", self.CRYPTO)
+        self.assertEqual((status, json.loads(body)), (200, {"total": 3, "accepted": 3, "skipped": 0, "reasons": {}}))
+        short = {"account": "ACC10000", "wallet": "<img src=x>", "match_count": 3, "total_kzt": 2_700_000}
+        self.assertEqual(self.crypto(), [short])
+        [link] = self.crypto("accounts/acc10000/crypto")
+        self.assertEqual({name: link[name] for name in short}, short)
+        self.assertEqual([(m["bank_tx_id"], m["crypto_tx_id"]) for m in link["matches"]], [("0", "C0"), ("2", "C1"), ("4", "C2")])
+        self.assertEqual(self.crypto("accounts/ACC10001/crypto"), [])
+        self.assert_error(self.ask("accounts/NOBODY/crypto"), "account_not_found")
+
+    def test_accounts_with_low_score_are_not_checked(self):
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01 10:00,A,B,900000\n2,2026-11-02 10:00,A,B,900000")
+        self.assertEqual(self.ask("crypto", self.CRYPTO)[0], 200)
+        self.assertEqual(self.crypto(), [])
+
+    def test_crypto_needs_a_bank_file(self):
+        for answer in (self.ask("crypto", self.CRYPTO), self.ask("crypto"), self.ask("accounts/ACC10000/crypto")):
+            self.assert_error(answer, "no_file")
+
+    def test_crypto_changes_nothing_else(self):
+        self.ask("upload", self.BANK)
+        self.ask("labels", self.LABELS)
+        pages = ("accounts", "accounts/ACC10000", "summary", "trail?account=ACC10000", "skipped", "accounts/ACC10000/explain",
+                 "accounts/ACC10000/report.csv", "metrics")
+        before = [self.ask(path) for path in pages]
+        self.assertEqual({status for status, _ in before}, {200})
+        self.assertEqual(self.ask("crypto", self.CRYPTO)[0], 200)
+        self.assertEqual([self.ask(path) for path in pages], before)
+
+    def test_only_a_new_bank_file_resets_crypto(self):
+        self.ask("upload", self.BANK)
+        self.ask("crypto", self.CRYPTO)
+        before = self.crypto()
+        self.assertTrue(before)
+        self.assertEqual(self.ask("upload", "tx_id\n1")[0], 400)  # файл не приняли: прошлый и его связи на месте
+        self.assertEqual(self.ask("labels", self.LABELS)[0], 200)
+        self.assertEqual(self.crypto(), before)
+        self.ask("upload", self.BANK)
+        self.assertIsNone(self.crypto())
+
+    def test_crypto_belongs_to_one_browser(self):
+        other = build_opener(HTTPCookieProcessor())
+        self.ask("upload", self.BANK)
+        self.ask("upload", self.BANK, browser=other)
+        self.ask("crypto", self.CRYPTO)
+        self.assertIsNone(self.crypto(browser=other))
+        self.assertIsNone(self.crypto("accounts/ACC10000/crypto", browser=other))
+
+    def test_wrong_crypto_file_keeps_the_old_links(self):
+        self.ask("upload", self.BANK)
+        self.ask("crypto", self.CRYPTO)
+        before = [self.ask(path) for path in ("crypto", "skipped")]
+        self.assert_error(self.ask("crypto", "tx_id\n1"), "missing_columns")
+        self.assert_error(self.ask("crypto", self.CRYPTO.replace("USDT", "BTC")), "too_many_broken")
+        self.assert_error(self.ask("crypto", "x" * 11 * 1024 * 1024), "file_too_large")
+        with mock.patch("backend.main.MAX_FILE_MB", 0.0001):
+            self.assert_error(self.ask("crypto", self.CRYPTO), "file_too_large")
+        with mock.patch("backend.crypto.CRYPTO_MAX_CANDIDATES", 1):
+            self.assert_error(self.ask("crypto", self.CRYPTO), "too_many_candidates")
+        with mock.patch("backend.main.sessions.save", return_value=None):
+            self.assertEqual(json.loads(self.ask("crypto", self.CRYPTO)[1])["code"], "storage_full")
+        self.assertEqual([self.ask(path) for path in ("crypto", "skipped")], before)
+
+    def test_crypto_shares_the_upload_limit(self):
+        self.ask("upload", self.BANK)
+        for _ in range(10):
+            self.crypto()  # чтение списка загрузкой не считается
+        self.assertEqual([self.ask("crypto", self.CRYPTO)[0] for _ in range(10)], [200] * 9 + [429])
+
+    def test_demo_crypto(self):
+        with mock.patch.object(self, "url", self.url.removesuffix("api/")):
+            status, body = self.ask("demo_crypto.csv")
+            self.assertEqual(self.ask("demo_crypto_labels.csv")[0], 404)  # ответы наружу не отдаём
+        self.assertEqual((status, body), (200, (main.FRONTEND.parent / "data" / "demo_crypto.csv").read_bytes()))
+
     def explain(self, account="ACC10000", lang="ru"):
         status, body = self.ask(f"accounts/{account}/explain?lang={lang}")
         self.assertEqual(status, 200, body)

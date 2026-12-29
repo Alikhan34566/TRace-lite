@@ -146,6 +146,15 @@ h1, .status { max-width: 10.5em; font-size: var(--size-hero); line-height: 1.16;
 .list-panel > #list-more { padding-top: var(--s3); color: var(--label); }
 .note:empty { display: none !important; }
 .list-box { flex: 1; min-height: 0; margin: 0 var(--s4); }
+/* Крипто-связи: кнопки под списком счетов, список связей не вытесняет его */
+.crypto { flex: none; max-height: 40%; overflow-y: auto; margin: 0 var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.crypto .actions { flex-wrap: nowrap; gap: var(--s2); margin: 0; }
+.crypto .button { flex: 1; padding-block: 6px; }
+.crypto p:empty { display: none; }
+.crypto p { margin-top: var(--s2); }
+#crypto-accounts { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+#crypto-accounts:not(:empty) { margin-top: var(--s2); }
+#crypto-accounts .link { font: 500 var(--size-data)/1.6 var(--mono); }
 /* Высота кратна строке: последняя не срезана пополам */
 #list { height: 100%; height: round(down, 100%, var(--row)); overflow-y: auto; scrollbar-width: thin; }
 #list:focus-visible { outline: 0; }
@@ -241,6 +250,13 @@ td { font: 500 var(--size-data)/1.4 var(--mono); }
 .reasons p { text-wrap: pretty; grid-column: 1 / -1; font-size: var(--size-data); color: var(--label); overflow-wrap: anywhere; }
 .pairs > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
 .pairs dd { font: 500 var(--size-data)/1.4 var(--mono); text-align: right; }
+/* Крипто-связи: пара переводов в строке, у каждого номер, дата и сумма друг под другом */
+#crypto-links .pairs { margin-top: var(--s3); }
+#crypto-links .pairs dd { overflow-wrap: anywhere; }
+#crypto-links td { vertical-align: top; font-size: var(--size-label); overflow-wrap: anywhere; }
+#crypto-links td span { display: block; }
+#crypto-links :is(th, td) { position: static; padding-inline: 0 var(--s2); }
+#crypto-links .num { padding-right: 0; white-space: nowrap; }
 #skip-reasons dt { font: 400 var(--size-label)/1.4 var(--sans); letter-spacing: 0; text-transform: none; }
 /* Объяснение. Плашка шага такая же, как номер на стрелке графа */
 .explain-text { padding: var(--s3) 0; line-height: 1.55; text-wrap: pretty; overflow-wrap: anywhere; }
