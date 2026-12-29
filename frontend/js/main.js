@@ -1,5 +1,5 @@
 /** Состояние экрана, клавиши и связь панелей между собой. */
-import { ApiError, getAccount, getAccounts, getSummary, getTrail } from "./api.js";
+import { ApiError, getAccount, getAccounts, getDemo, getSummary, getTrail } from "./api.js";
 import { $ } from "./dom.js";
 import { drawDossier } from "./dossier.js";
 import { clearExplanation, hintStep, loadExplanation, setUpExplanation } from "./explain.js";
@@ -10,6 +10,7 @@ import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
 import { isPathOn, setSteps, stepPath, stopPath, togglePath } from "./path.js";
 import { letters, revealDossier, rollTiles, unfold } from "./motion.js";
+import { drawQuality, loadQuality, takeLabels } from "./quality.js";
 import { drawUpload, errorText, setUpUpload } from "./upload.js";
 
 const WAIT_MS = 250; // ползунок остановился
@@ -22,6 +23,7 @@ function allowBack(can) { $("back").hidden = !can; }
 function show(view) {
   const was = document.body.dataset.view;
   document.body.dataset.view = view;
+  for (const button of document.querySelectorAll("[data-mode]")) button.setAttribute("aria-pressed", button.dataset.mode === view);
   if (was === "upload" && view === "main") unfold(document.querySelectorAll(".panel"));
   if (was !== "upload" && view === "upload") letters($("upload-heading"));
 }
@@ -52,7 +54,7 @@ async function attempt(action) {
       problem = error;
       syncCommand();
       again = action;
-      if (document.body.dataset.view !== "main") show("problem");
+      if (!["main", "quality"].includes(document.body.dataset.view)) show("problem");
     }
   }
   drawProblem();
@@ -79,8 +81,8 @@ async function openMain() {
   const [summary, accounts] = await Promise.all([getSummary(), getAccounts()]);
   opening += 1;
   Object.assign(state, { summary, accounts, startThreshold: summary.threshold, filter: "all", card: null });
-  $("threshold").value = summary.threshold;
-  $("threshold-value").textContent = summary.threshold;
+  drawThreshold(summary.threshold);
+  drawQuality({ labelled: summary.has_labels, found: null, report: null, error: null }); // разметка была к прошлому файлу
   $("command-input").value = "";
   commandError();
   show("main");
@@ -131,9 +133,14 @@ function closeAccount() {
   drawTrail(null);
 }
 
+/** Порог один на оба экрана. */
+function drawThreshold(value) {
+  for (const input of document.querySelectorAll(".threshold input")) input.value = value;
+  for (const output of document.querySelectorAll(".threshold output")) output.textContent = value;
+}
+
 function setThreshold(value, wait = WAIT_MS) {
-  $("threshold").value = value;
-  $("threshold-value").textContent = value;
+  drawThreshold(value);
   clearTimeout(moving);
   moving = setTimeout(() => attempt(async () => {
     const asked = Number(value), summary = await getSummary(asked);
@@ -141,6 +148,7 @@ function setThreshold(value, wait = WAIT_MS) {
     state.summary = summary;
     rollTiles(() => drawList(listData()));
     drawDossier(state.card, summary.threshold);
+    if (document.body.dataset.view === "quality") await loadQuality();
   }), wait);
 }
 
@@ -162,6 +170,7 @@ async function start() {
 function redraw() {
   for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang === savedLang());
   drawUpload();
+  drawQuality();
   drawProblem();
   commandError();
   if (!state.summary) return;
@@ -170,6 +179,12 @@ function redraw() {
   drawLead();
   redrawTrail();
   if (state.card) loadExplanation(state.card.account);
+}
+
+async function openQuality() {
+  stopPath();
+  await loadQuality();
+  show("quality");
 }
 
 function goBack() {
@@ -227,7 +242,22 @@ $("tiles").addEventListener("click", ({ target }) => {
   state.filter = tile.dataset.filter;
   drawList(listData());
 });
-$("threshold").addEventListener("input", ({ target }) => setThreshold(target.value));
+for (const input of document.querySelectorAll(".threshold input")) input.addEventListener("input", () => setThreshold(input.value));
+document.querySelector("[data-mode=main]").addEventListener("click", goBack);
+document.querySelector("[data-mode=quality]").addEventListener("click", () => attempt(openQuality));
+$("choose-labels").addEventListener("click", () => $("labels-file").click());
+$("demo-labels").addEventListener("click", () => attempt(() => takeLabels(() => getDemo("demo_labels.csv"))));
+$("labels-file").addEventListener("change", ({ target }) => {
+  const [file] = target.files;
+  if (file) attempt(() => takeLabels(() => file));
+  target.value = ""; // иначе тот же исправленный файл второй раз не выберется
+});
+$("quality").addEventListener("click", ({ target }) => {
+  const { account } = target.dataset;
+  if (!account) return;
+  goBack();
+  openAccount(account);
+});
 $("reset").addEventListener("click", () => setThreshold(state.startThreshold, 0));
 $("command-input").addEventListener("input", () => commandError());
 $("command").addEventListener("submit", (event) => {

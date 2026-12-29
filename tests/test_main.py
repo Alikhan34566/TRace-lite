@@ -146,7 +146,8 @@ class UploadTest(unittest.TestCase):
 
     def test_summary_counts_levels(self):
         self.send_ring()
-        self.assertEqual(summary(), {"green": 5, "yellow": 0, "red": 0, "threshold": 70, "above": 0, "unchecked": 0})
+        self.assertEqual(summary(), {"green": 5, "yellow": 0, "red": 0, "threshold": 70, "above": 0, "unchecked": 0,
+                                     "has_labels": False})
         self.assertEqual(summary(threshold=35)["above"], 3)
 
     def test_summary_warns_about_unchecked_rings(self):
@@ -573,6 +574,81 @@ class HttpTest(unittest.TestCase):
 
     RING = "\n".join(["tx_id,timestamp,from_account,to_account,amount",
                       *(f"{n},2026-11-0{n + 1} 10:00:00,ACC1000{n},ACC1000{(n + 1) % 3},900000" for n in range(3))])
+
+    LABELS = "main_account,is_suspicious,scheme\nACC10000,1,ring\nACC10001,0,honest\nGHOST,1,drop"
+
+    def test_metrics_need_a_file_and_labels(self):
+        self.assert_error(self.ask("metrics"), "no_file")
+        self.assert_error(self.ask("labels", self.LABELS), "no_file")
+        self.ask("upload", self.RING)
+        self.assert_error(self.ask("metrics"), "no_labels")
+        self.assertEqual(self.ask("labels", self.LABELS)[0], 200)
+        self.assert_error(self.ask("metrics?threshold=101"), "bad_request")
+
+    def test_metrics_of_own_file(self):
+        self.ask("upload", self.RING)
+        self.ask("labels", self.LABELS)
+        scores = {card["account"]: card["score"] for card in json.loads(self.ask("accounts")[1])}
+        found = json.loads(self.ask(f"metrics?threshold={scores['ACC10000']}")[1])  # ровно на пороге
+        self.assertEqual((found["tp"], found["fn"], found["not_in_data"]), (1, 0, 1))
+        found = json.loads(self.ask("metrics?threshold=100")[1])
+        self.assertEqual((found["precision"], found["recall"]), (None, 0))
+        self.assertEqual([row["account"] for row in found["missed"]], ["ACC10000"])
+
+    def test_labels_change_nothing_else(self):
+        self.ask("upload", self.RING)
+        pages = ("accounts", "accounts/ACC10000", "summary", "trail?account=ACC10000", "skipped", "accounts/ACC10000/explain")
+        before = [self.ask(path) for path in pages]
+        self.assertEqual({status for status, _ in before}, {200})
+        self.assertEqual(self.ask("labels", self.LABELS)[0], 200)
+        after = [self.ask(path) for path in pages]
+        self.assertEqual(json.loads(after[2][1]), {**json.loads(before[2][1]), "has_labels": True})  # только сам признак
+        self.assertEqual(after[:2] + after[3:], before[:2] + before[3:])
+
+    def test_new_file_resets_labels(self):
+        self.ask("upload", self.RING)
+        self.ask("labels", self.LABELS)
+        self.assertEqual(self.ask("upload", "tx_id\n1")[0], 400)  # файл не приняли: прошлый и его разметка на месте
+        self.assertEqual(self.ask("metrics")[0], 200)
+        self.ask("upload", self.RING)
+        self.assert_error(self.ask("metrics"), "no_labels")
+
+    def test_labels_belong_to_one_browser(self):
+        other = build_opener(HTTPCookieProcessor())
+        self.ask("upload", self.RING)
+        self.ask("upload", self.RING, browser=other)
+        self.ask("labels", self.LABELS)
+        self.assert_error(self.ask("metrics", browser=other), "no_labels")
+
+    def test_wrong_labels_keep_the_old_ones(self):
+        self.ask("upload", self.RING)
+        self.ask("labels", self.LABELS)
+        before = [self.ask(path) for path in ("metrics", "skipped")]
+        self.assertEqual({status for status, _ in before}, {200})
+        self.assert_error(self.ask("labels", "main_account\nA"), "missing_columns")
+        self.assert_error(self.ask("labels", "main_account,is_suspicious,scheme"), "empty_file")
+        with mock.patch("backend.main.MAX_FILE_MB", 0.0001):
+            self.assert_error(self.ask("labels", "x" * 200), "file_too_large")
+        self.assert_error(self.ask("labels", "x" * 11 * 1024 * 1024), "file_too_large")
+        with mock.patch("backend.main.sessions.save", return_value=None):
+            self.assertEqual(json.loads(self.ask("labels", self.LABELS)[1])["code"], "storage_full")
+        self.assertEqual([self.ask(path) for path in ("metrics", "skipped")], before)
+
+    def test_labels_share_the_upload_limit(self):
+        self.ask("upload", self.RING)
+        self.assertEqual([self.ask("labels", self.LABELS)[0] for _ in range(10)], [200] * 9 + [429])
+
+    def test_long_lists_are_cut(self):
+        self.ask("upload", self.RING)
+        self.ask("labels", self.LABELS)
+        with mock.patch("backend.main.MAX_ACCOUNTS_IN_ANSWER", 1):
+            found = json.loads(self.ask("metrics?threshold=0")[1])
+        self.assertEqual((found["fp"], len(found["false_alarms"])), (2, 1))
+
+    def test_demo_labels(self):
+        with mock.patch.object(self, "url", self.url.removesuffix("api/")):
+            status, body = self.ask("demo_labels.csv")
+        self.assertEqual((status, body), (200, (main.FRONTEND.parent / "data" / "answers.csv").read_bytes()))
 
     def explain(self, account="ACC10000", lang="ru"):
         status, body = self.ask(f"accounts/{account}/explain?lang={lang}")

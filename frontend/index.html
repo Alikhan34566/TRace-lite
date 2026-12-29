@@ -14,6 +14,10 @@
 <body data-view="start">
   <header class="topbar">
     <p class="brand">TRACE Lite</p>
+    <div class="langs modes" role="group" data-i18n-label="quality/screens">
+      <button type="button" data-mode="main" data-i18n="quality/investigation"></button>
+      <button type="button" data-mode="quality" data-i18n="quality/title"></button>
+    </div>
     <form id="command" class="command" autocomplete="off">
       <span aria-hidden="true">/</span>
       <input id="command-input" type="text" maxlength="40" spellcheck="false"
@@ -92,12 +96,12 @@
     </div>
   </section>
 
-  <main class="panels" id="main">
-    <div class="notice" id="notice" role="alert" hidden>
-      <strong id="notice-title"></strong> <span id="notice-text"></span>
-      <button type="button" class="button retry" data-i18n="ui/retry"></button>
-    </div>
+  <div class="notice" id="notice" role="alert" hidden>
+    <strong id="notice-title"></strong> <span id="notice-text"></span>
+    <button type="button" class="button retry" data-i18n="ui/retry"></button>
+  </div>
 
+  <main class="panels" id="main">
     <section class="panel list-panel" aria-labelledby="h-list">
       <h2 id="h-list"><b>1</b><span data-i18n="ui/accounts"></span></h2>
       <div class="tiles" id="tiles">
@@ -208,6 +212,60 @@
       </div>
     </section>
   </main>
+
+  <section class="quality" id="quality">
+    <h1 class="sr-only" data-i18n="quality/title"></h1>
+    <div id="quality-result" hidden>
+      <dl class="totals">
+        <div><dt data-i18n="quality/precision"></dt><dd id="precision"></dd></div>
+        <div><dt data-i18n="quality/recall"></dt><dd id="recall"></dd></div>
+      </dl>
+      <p id="quality-count" role="status"></p>
+      <p id="not-in-data" class="note"></p>
+      <div class="threshold">
+        <label for="quality-threshold" data-i18n="ui/threshold"></label>
+        <output for="quality-threshold"></output>
+        <input type="range" id="quality-threshold" min="0" max="100">
+      </div>
+      <div class="quality-tables">
+        <section>
+          <h2 class="caption" data-i18n="quality/false_alarms"></h2>
+          <p id="false-alarms-note" class="note"></p>
+          <div class="table-scroll" id="false-alarms-box">
+            <table>
+              <thead><tr><th data-i18n="quality/account"></th><th class="num" data-i18n="quality/score"></th><th data-i18n="quality/rules"></th></tr></thead>
+              <tbody id="false-alarms"></tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <h2 class="caption" data-i18n="quality/missed"></h2>
+          <p id="missed-note" class="note"></p>
+          <div class="table-scroll" id="missed-box">
+            <table>
+              <thead><tr><th data-i18n="quality/account"></th><th class="num" data-i18n="quality/score"></th><th data-i18n="quality/rules"></th><th data-i18n="quality/scheme"></th></tr></thead>
+              <tbody id="missed"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <p class="small" data-i18n="quality/synthetic"></p>
+    </div>
+    <div id="quality-empty">
+      <p class="lead" data-i18n="quality/empty"></p>
+      <p class="columns">main_account, is_suspicious, scheme</p>
+    </div>
+    <div id="labels-error" class="message" role="alert" hidden>
+      <h2 id="labels-error-title"></h2>
+      <p id="labels-error-text"></p>
+    </div>
+    <p id="labels-skipped" class="note"></p>
+    <div class="actions">
+      <input type="file" id="labels-file" accept=".csv,text/csv" hidden>
+      <button type="button" id="choose-labels" class="button primary" data-i18n="quality/choose"></button>
+      <button type="button" id="demo-labels" class="button" data-i18n="quality/demo"></button>
+    </div>
+  </section>
 
   <footer class="hints">
     <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="ui/key_list"></span></span>

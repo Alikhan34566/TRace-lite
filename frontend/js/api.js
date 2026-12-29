@@ -35,16 +35,18 @@ export const getAccount = (account) => get(`api/accounts/${encodeURIComponent(ac
 export const getExplanation = (account, lang) => get(`api/accounts/${encodeURIComponent(account)}/explain?lang=${lang}`);
 export const getTrail = (account) => get(`api/trail?account=${encodeURIComponent(account)}`);
 
-export function sendFile(file) {
+export const getMetrics = (threshold) => get(`api/metrics?threshold=${threshold}`);
+
+export function sendFile(file, path = "api/upload") {
   const body = new FormData();
   body.append("file", file);
-  return get("api/upload", { method: "POST", body });
+  return get(path, { method: "POST", body });
 }
 
-export async function getDemo() {
-  const response = await send("demo.csv");
+export async function getDemo(name = "demo.csv") {
+  const response = await send(name);
   try {
-    return new File([await response.blob()], "demo.csv");
+    return new File([await response.blob()], name);
   } catch {
     throw new ApiError("offline");
   }

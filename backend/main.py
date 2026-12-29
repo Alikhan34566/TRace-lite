@@ -8,6 +8,7 @@ import os
 import re
 from collections import defaultdict, deque
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from time import monotonic
@@ -28,7 +29,8 @@ from backend.config import (
 from backend.deadline import BodyDeadline
 from backend.explain import LANGUAGES, explain
 from backend.graph import build_graph
-from backend.loader import LoadError, load_csv
+from backend.loader import LoadError, load_csv, load_labels
+from backend.metrics import measure
 from backend.scoring import run_rules, score_accounts
 from backend.sessions import Session
 from backend.trail import trail
@@ -76,7 +78,7 @@ def too_many(request):
     """
     global swept_at
     address, now, path = client_address(request), monotonic(), request.url.path
-    if path == "/api/upload":
+    if path in ("/api/upload", "/api/labels"):
         kind, limit = "upload", UPLOADS_PER_MINUTE
     elif path.startswith("/api/accounts/") and path.endswith("/explain"):
         kind, limit = "explain", EXPLAINS_PER_MINUTE
@@ -119,7 +121,8 @@ async def answer(request, call_next):
         if size is None:
             return JSONResponse({"code": "bad_request"}, status_code=411)
         if int(size) > MAX_BODY:  # иначе файл любого размера сначала целиком лёг бы на диск
-            sessions.save_skipped(request.cookies.get(COOKIE), None)
+            if request.url.path == "/api/upload":  # разметка прошлый список пропущенных строк не трогает
+                sessions.save_skipped(request.cookies.get(COOKIE), None)
             return await refuse(request, 400, "file_too_large", max_mb=MAX_FILE_MB)
     return await call_next(request)
 
@@ -223,6 +226,12 @@ def demo():
     return FileResponse(FRONTEND.parent / "data" / "demo.csv", media_type="text/csv", filename="demo.csv")
 
 
+@app.get("/demo_labels.csv")
+def demo_labels():
+    """Разметка к демо-файлу для экрана «Качество»."""
+    return FileResponse(FRONTEND.parent / "data" / "answers.csv", media_type="text/csv", filename="demo_labels.csv")
+
+
 @app.post("/api/upload")
 def upload(file: UploadFile, request: Request):
     session_id = request.cookies.get(COOKIE)
@@ -244,6 +253,19 @@ def upload(file: UploadFile, request: Request):
             raise
         request.state.session_id = sessions.save_skipped(session_id, error.skipped_rows, client_address(request))
         raise
+    return report
+
+
+@app.post("/api/labels")
+def upload_labels(file: UploadFile, request: Request):
+    """Разметка к уже загруженному файлу. На оценки не влияет, при ошибке остаётся прошлая."""
+    if file.size > MAX_FILE_MB * 1024 * 1024:
+        raise LoadError("file_too_large", max_mb=MAX_FILE_MB)
+    with upload_turn():
+        session = loaded_session(own_session(request))  # в очереди: иначе вернули бы файл, который за это время заменили
+        labels, report = load_labels(file.file.read())
+        if sessions.save(request.cookies.get(COOKIE), replace(session, labels=labels)) is None:
+            raise LoadError("storage_full")
     return report
 
 
@@ -325,7 +347,17 @@ def summary(session: Loaded, threshold: Score = LEVEL_RED):
     cards = session.cards.values()
     return {**{name: sum(card["level"] == name for card in cards) for name in ("green", "yellow", "red")},
             "threshold": threshold, "above": sum(card["score"] >= threshold for card in cards),
-            "unchecked": session.results["unchecked"]}
+            "unchecked": session.results["unchecked"],
+            "has_labels": session.labels is not None}  # экран «Качество» не спрашивает метрики зря
+
+
+@app.get("/api/metrics")
+def metrics(session: Loaded, threshold: Score = LEVEL_RED):
+    """Качество оценки по разметке. Списки обрезаны, полные числа в fp и fn."""
+    if session.labels is None:
+        raise LoadError("no_labels")
+    found = measure(session.cards, session.labels, threshold)
+    return {**found, **{name: found[name][:MAX_ACCOUNTS_IN_ANSWER] for name in ("false_alarms", "missed")}}
 
 
 @app.get("/api/rules/transit")

@@ -2,12 +2,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { dateText, levelAt, money, number, loopCaption, reasonParts, shortName, shortReason, stepCaption, tileCounts, wholePoints } from "../../frontend/js/format.js";
+import { dateText, levelAt, money, number, loopCaption, percent, reasonParts, shortName, shortReason, stepCaption, tileCounts, wholePoints } from "../../frontend/js/format.js";
 import { plural, t, useTexts } from "../../frontend/js/i18n.js";
 
 const texts = (lang) => JSON.parse(readFileSync(new URL(`../../frontend/i18n/${lang}.json`, import.meta.url)));
 useTexts(texts("ru"));
 const plain = (text) => text.replaceAll("\u00a0", " ");
+
+test("проценты: делить не на что, значит прочерк", () => {
+  assert.deepEqual([null, 0, 5 / 9, 1].map(percent), ["—", "0%", "56%", "100%"]);
+});
 
 test("числа и суммы", () => {
   assert.equal(plain(money(1250000)), "1 250 000 ₸");

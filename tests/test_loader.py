@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.loader import REASONS, LoadError, load_csv
+from backend.loader import REASONS, LoadError, load_csv, load_labels
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADER = "tx_id,timestamp,from_account,to_account,amount,currency"
@@ -220,11 +220,11 @@ class TextsTest(unittest.TestCase):
                   "no_file", "bad_request", "foreign_site", "storage_full", "account_not_found",
                   "not_found", "internal_error", "session_expired", "bad_language",
                   "too_many_rows_demo", "server_restarted",
-                  "too_many_requests", "server_busy"}
+                  "too_many_requests", "server_busy", "no_labels"}
         for language in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
             self.assertEqual(set(texts["upload_errors"]), errors)
-            self.assertEqual(set(texts["skip_reasons"]), set(REASONS))
+            self.assertEqual(set(texts["skip_reasons"]), {*REASONS, "bad_label"})
             self.assertIn("{unchecked}", texts["rule_warnings"]["unchecked"])
             self.assertIn("{without_time}", texts["upload_warnings"]["without_time"])
             for key, facts in (("transit.reason", ["share_out_percent", "hours"]), ("transit.no_time", ["share_out_percent"]),
@@ -235,6 +235,48 @@ class TextsTest(unittest.TestCase):
                                ("ring.no_time", ["length", "retained_percent"])):
                 for fact in facts:
                     self.assertIn("{%s}" % fact, texts[f"rule.{key}"])
+
+
+class LoadLabelsTest(unittest.TestCase):
+    HEADER = "tx_id,scheme,is_suspicious,main_account"
+
+    def load(self, *lines, header=HEADER):
+        return load_labels("\n".join([header, *lines]).encode())
+
+    def assert_rejected(self, code, *lines, **options):
+        with self.assertRaises(LoadError) as caught:
+            self.load(*lines, **options)
+        self.assertEqual(caught.exception.code, code)
+        return caught.exception.details
+
+    def test_suspicious_if_any_row_says_so(self):
+        # A встречается и в честной строке, и в схеме: порядок строк не важен
+        labels, report = self.load("1,shop,0,A", "2,ring,1,A", "3,shop,0,A", "4,shop,0,B")
+        self.assertEqual(labels, {"A": "ring", "B": None})
+        self.assertEqual(report, {"total": 4, "accepted": 4, "skipped": 0, "reasons": {}})
+
+    def test_suspicious_without_scheme_stays_suspicious(self):
+        self.assertEqual(self.load("1,,1,A")[0], {"A": ""})
+
+    def test_demo_labels(self):
+        labels, report = load_labels((ROOT / "data" / "answers.csv").read_bytes())
+        self.assertEqual(sorted(account for account, scheme in labels.items() if scheme is not None), [
+            "ACC16545", "ACC28017", "ACC29257", "ACC30496", "ACC39364", "ACC69617", "ACC72141", "ACC72648", "ACC79130"])
+        self.assertEqual(report["skipped"], 0)
+
+    def test_broken_rows_are_skipped_and_counted(self):
+        good = [f"{n},ring,1,A{n}" for n in range(16)]
+        labels, report = self.load(*good, "x,ring,yes,B", "x,ring,1,", "x,ring,1,<b>", "x,ring")
+        self.assertEqual(len(labels), 16)
+        self.assertEqual(report, {"total": 20, "accepted": 16, "skipped": 4,
+                                  "reasons": {"bad_label": 1, "empty_account": 1, "bad_account": 1, "bad_row": 1}})
+
+    def test_wrong_files(self):
+        self.assertEqual(self.assert_rejected("missing_columns", "1,A", header="tx_id,main_account"),
+                         {"missing": ["is_suspicious", "scheme"]})
+        self.assert_rejected("empty_file")
+        self.assert_rejected("empty_file", header="")
+        self.assertEqual(self.assert_rejected("too_many_broken", "1,ring,yes,A", "2,ring,1,B")["skipped"], 1)
 
 
 if __name__ == "__main__":

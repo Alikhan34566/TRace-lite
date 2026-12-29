@@ -1,6 +1,7 @@
-"""Читает CSV с переводами: проверяет колонки, отсеивает битые строки, считает amount_kzt."""
+"""Читает CSV с переводами и с разметкой: проверяет колонки, отсеивает битые строки, считает amount_kzt."""
 import csv
 import io
+import re
 from collections import Counter
 from itertools import islice
 
@@ -13,6 +14,7 @@ from backend.config import (
 )
 
 REQUIRED = ["tx_id", "timestamp", "from_account", "to_account", "amount"]
+LABEL_COLUMNS = ["main_account", "is_suspicious", "scheme"]
 REASONS = ("bad_row", "duplicate_tx", "empty_amount", "bad_amount", "negative_amount", "huge_amount", "bad_date",
            "empty_tx_id", "empty_account", "long_field", "bad_account", "self_transfer", "unknown_currency")
 
@@ -35,7 +37,7 @@ def short_lines(text):
         yield line
 
 
-def read_rows(data):
+def read_rows(data, required=REQUIRED):
     """Возвращает заголовок и строки вида (номер строки в файле, поля)."""
     try:
         text = data.decode("utf-8-sig")
@@ -58,7 +60,7 @@ def read_rows(data):
         raise LoadError("too_many_columns", max_columns=MAX_COLUMNS)
 
     header = [name.strip().lower() for name in rows[0][1]]
-    missing = [name for name in REQUIRED if name not in header]
+    missing = [name for name in required if name not in header]
     if missing:
         raise LoadError("missing_columns", missing=missing)
     duplicates = [name for name, n in Counter(header).items() if name and n > 1]
@@ -144,3 +146,35 @@ def load_csv(data):
 
     table["timestamp"], table["amount"], table["amount_kzt"] = when, amount, amount_kzt
     return table[good].reset_index(drop=True), report, skipped_rows
+
+
+def load_labels(data):
+    """Байты разметки -> (счёт -> схема, а у обычного None; отчёт). Подозрителен main_account строки с is_suspicious=1.
+
+    Отправителей и получателей денег разметка подозрительными не называет: это могут быть жертвы.
+    """
+    header, rows = read_rows(data, LABEL_COLUMNS)
+    columns = [header.index(name) for name in LABEL_COLUMNS]
+    labels, reasons = {}, Counter()
+    for _, row in rows:
+        if len(row) != len(header):
+            reasons["bad_row"] += 1
+            continue
+        account, suspicious, scheme = (row[n].strip() for n in columns)
+        if not account:
+            reasons["empty_account"] += 1
+        elif len(account) > MAX_ACCOUNT_CHARS:
+            reasons["long_field"] += 1
+        elif not re.fullmatch(r"[\w-]+", account):
+            reasons["bad_account"] += 1
+        elif suspicious not in ("0", "1"):
+            reasons["bad_label"] += 1
+        elif suspicious == "1":
+            labels[account] = scheme
+        else:
+            labels.setdefault(account, None)
+    total, skipped = len(rows), reasons.total()
+    report = {"total": total, "accepted": total - skipped, "skipped": skipped, "reasons": dict(reasons)}
+    if skipped / total > MAX_BROKEN_SHARE:
+        raise LoadError("too_many_broken", **report)
+    return labels, report

@@ -19,9 +19,10 @@ class Session:
     used_at: float = field(default_factory=lambda: monotonic())
     explanations: dict = field(default_factory=dict)  # (счёт, язык) -> (ответ, до какого времени годен); новый файл начинает с пустого
     asking: dict = field(default_factory=dict)  # (счёт, язык) -> замок, пока LLM думает
+    labels: object = None  # счёт -> схема из разметки, только для экрана «Качество»; новый файл начинает без неё
 
     def size(self):
-        return sum(len(part) for part in (self.table, self.cards, self.skipped_rows) if part is not None)
+        return sum(len(part) for part in (self.table, self.cards, self.skipped_rows, self.labels) if part is not None)
 
 
 RUN = secrets.token_hex(4)  # метка запуска в начале id: по ней видно, что данные пропали из-за перезапуска

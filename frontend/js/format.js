@@ -10,6 +10,8 @@ export function number(value) {
 
 export const money = (value, currency = "₸") => number(value) + SPACE + currency;
 
+export const percent = (share) => (share === null ? "—" : `${Math.round(share * 100)}%`);
+
 /** «2026-11-01 08:04:07» → «01.11.2026 08:04». Ровно полночь значит, что времени в файле нет. */
 export function dateText(value) {
   const [day, time] = value.split(" ");

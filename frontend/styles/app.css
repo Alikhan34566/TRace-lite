@@ -38,20 +38,23 @@ h1, .status, .empty h3, .message h2 { font-family: var(--mono); font-weight: 300
 .command-error:empty { display: none; }
 /* Справа от поля есть место: ошибка не закрывает заголовки панелей */
 @media (min-width: 1300px) {
+  .command { max-width: 280px; } /* рядом переключатель экранов и место для ошибки */
   .command-error { top: 50%; left: calc(100% + var(--s4)); right: auto; width: 310px; padding: 0; border: 0; background: none; font-size: var(--size-label); line-height: 1.25; transform: translateY(-50%); }
 }
-@media (min-width: 1700px) { .command-error { width: 560px; } }
+@media (min-width: 1700px) { .command { max-width: 560px; } .command-error { width: 480px; } }
 .langs { display: flex; margin-left: auto; }
 .langs button { min-width: 44px; height: 38px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--label); }
 .langs button:hover { color: var(--text); }
 .langs button[aria-pressed="true"] { border-bottom: 2px solid var(--trim); color: var(--text); }
+.modes { margin: 0 var(--s4) 0 0; }
+.modes button { padding: 0 var(--s3); }
 #new-file { height: 38px; padding-block: 0; }
 
 /* Виден один экран: data-view у body */
-.upload, .problem, .panels, .hints { display: none; }
-body:not([data-view="main"]) :is(.command, #new-file) { display: none; }
+.upload, .problem, .panels, .hints, .quality { display: none; }
+body:not([data-view="main"]) :is(.command, #new-file), body:not([data-view="main"], [data-view="quality"]) :is(.modes, .notice) { display: none; }
 [data-view="upload"] .upload, [data-view="problem"] .problem { display: flex; }
-[data-view="main"] .panels { display: grid; }
+[data-view="main"] .panels, [data-view="quality"] .quality { display: grid; }
 [data-view="main"] .hints { display: flex; }
 
 /* Загрузка */
@@ -245,6 +248,19 @@ td { font: 500 var(--size-data)/1.4 var(--mono); }
 
 /* Цифры одной ширины. Стоит после правил с font: оно сбрасывает эту настройку */
 #list li, td, .tiles b, .threshold output, .reasons .points, .pairs dd, .flow dd { font-variant-numeric: tabular-nums; }
+
+/* Качество */
+.quality { gap: var(--s5); max-width: 1200px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s6); }
+.quality .actions { margin: 0; }
+.quality #quality-result { display: grid; gap: var(--s4); }
+.quality .totals { flex-wrap: wrap; }
+.quality .threshold { max-width: 480px; padding-inline: 0; }
+.quality-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--s5); align-items: start; }
+.quality-tables > section { min-width: 0; border-top: 1px solid var(--trim); background: var(--panel); }
+.quality-tables :is(h2, .note) { padding: var(--s3) var(--s4); }
+.quality-tables .table-scroll { max-height: 360px; }
+.quality-tables th { background: var(--panel); }
+.quality-tables td { overflow-wrap: break-word; }
 
 /* Подсказка клавиш */
 .hints { align-items: center; gap: var(--s5); height: var(--hints); padding: 0 var(--s4); white-space: nowrap; overflow: hidden; }

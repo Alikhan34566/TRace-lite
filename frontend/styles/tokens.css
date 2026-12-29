@@ -71,7 +71,7 @@
   --dossier-width: 400px;
 }
 
-[data-view="main"] { --trim: var(--label); }
+[data-view="main"], [data-view="quality"] { --trim: var(--label); }
 
 @media (min-width: 1700px) {
   :root {
