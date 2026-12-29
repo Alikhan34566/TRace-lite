@@ -6,6 +6,7 @@ import { t } from "./i18n.js";
 import { errorText } from "./upload.js";
 
 let shown = { labelled: false, found: null, report: null, error: null }; // нужно, чтобы перерисовать при смене языка
+let asking = 0; // номер последнего запроса метрик: ответы на прошлые не показываем
 
 /** Схему в чужой разметке могут назвать как угодно: незнакомую показываем как есть. */
 function schemeName(scheme) {
@@ -28,6 +29,7 @@ function drawTable(id, accounts, total) {
 }
 
 export function drawQuality(next = {}) {
+  if (next.found === null) asking += 1; // новый файл: ответ о прошлом уже не нужен
   shown = { ...shown, ...next };
   const { found, report, error } = shown;
   $("quality-empty").hidden = Boolean(found);
@@ -48,8 +50,10 @@ export function drawQuality(next = {}) {
 
 export async function loadQuality() {
   if (!shown.labelled) return;
-  const asked = $("threshold").value, found = await getMetrics(asked);
-  if (asked === $("threshold").value) drawQuality({ found }); // иначе ползунок уже уехал дальше
+  const mine = ++asking, asked = $("threshold").value, found = await getMetrics(asked);
+  if (mine !== asking) return;
+  if (asked !== $("threshold").value) return loadQuality(); // ползунок уже уехал дальше
+  drawQuality({ found });
 }
 
 /** Файл не подошёл: причину пишем здесь же, прошлая разметка остаётся. Пропал основной файл: решает main.js. */
@@ -58,7 +62,7 @@ export async function takeLabels(getFile) {
     drawQuality({ report: await sendFile(await getFile(), "api/labels"), error: null, labelled: true });
   } catch (error) {
     if (!(error instanceof ApiError) || ["no_file", "session_expired", "server_restarted"].includes(error.code)) throw error;
-    drawQuality({ error, report: null });
+    drawQuality({ error, report: error.details }); // если битых строк слишком много, там их причины
     return;
   }
   await loadQuality();
