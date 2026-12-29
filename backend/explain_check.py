@@ -38,6 +38,7 @@ SHARES = re.compile(r"\b(?:половин\w*|вполовину|вдвое|вт�
 RU_ENDS = re.compile(r"заверш|законч|верну|возвра|начал(?:ся|ось|ась|ись)|начина")
 KZ_ENDS = re.compile(r"бастал|аяқтал|оралд|қайтып")
 RING = re.compile(r"кольц|\bкруг(?:а|у|ом|е)?\b|тұйық")
+LIKE = re.compile(r"похож|напомина|ұқса")  # фраза с выводом, на какую схему это похоже
 NEAR = 60  # знаков от глагола до счёта
 
 KZ_LETTERS = set("әғқңөұүһі")
@@ -239,6 +240,8 @@ def problem(text, facts, lang):
         return "language"
     if "position" not in facts and RING.search(low):
         return "wrong scheme"
+    if "position" in facts and any(LIKE.search(part) and not RING.search(part) for part in map(str.casefold, sentences(text))):
+        return "wrong scheme"  # у счёта в кольце есть и транзит, но главная схема кольцо
     if "position" in facts and wrong_ring_end(text, facts["position"]["start"], names, lang):
         return "wrong ring end"
     if facts["account"] not in text:

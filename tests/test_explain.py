@@ -325,7 +325,7 @@ class CheckTest(unittest.TestCase):
     def test_words_that_hide_or_blame(self):
         self.rejected("forbidden word", "Владелец аферист", "Владелец жулик", "Это криминал", "Он винен", "Это обман", "Он вор", "Он нарушитель")
         self.rejected("mixed letters", "Владелец м\u006fшенник", "Владелец мош\u0065нник", "Владелец м о ш е н н и к", "Владелец м.о.ш.е.н.н.и.к")
-        self.accepted("Похоже на договор и повтор", "Счета A и B связаны", "Это в кольце и у них")
+        self.accepted("Нужны договор и повтор", "Счета A и B связаны", "Это в кольце и у них")
 
     def test_units_that_facts_do_not_have(self):
         self.rejected("unknown unit", "Прошло 5 недель", "Прошло 5 суток", "Прошло 6 месяцев", "Прошло 5 лет",
@@ -423,6 +423,14 @@ class CheckTest(unittest.TestCase):
         self.rejected("wrong ring end", "Круг начинается на ACC30496", "Деньги вернулись к ACC72141")
         self.accepted("Ақша ACC16545 шотынан басталып, ACC30496 арқылы өтіп, қайтадан ACC16545 шотына барып аяқталды", check=self.kz)
         self.rejected("wrong ring end", "Ақша ACC16545 шотынан басталып, ACC29257 шотында аяқталды", check=self.kz)
+
+    def test_ring_is_what_the_answer_concludes(self):
+        # Живой сайт, Gemini: рассказал про кольцо, а закончил словами «Похоже, это транзит»
+        self.rejected("wrong scheme", "Кольцо началось и закончилось на счёте ACC16545. Похоже, это транзит", "Это напоминает дробление")
+        self.rejected("wrong scheme", "Бұл транзитке ұқсайды", check=self.kz)
+        self.accepted("Похоже на кольцо и транзит", "Счёт похож на звено круга")
+        self.accepted("Бұл тұйық тізбекке ұқсайды", check=self.kz)
+        self.accepted("Похоже на транзит", facts=self.drop)
 
     def test_ring_is_named_only_where_it_exists(self):
         self.rejected("wrong scheme", "Кольцо начинается и заканчивается здесь", "Деньги прошли по кругу", facts=self.drop)
@@ -528,7 +536,7 @@ class ExplainTest(unittest.TestCase):
                 self.is_template(self.explain(account, lang), account, lang)
         self.assertEqual(self.asked, [])
         for account in ("ACC16545", "ACC79130"):
-            self.answers["gemini"] = f"Счёт {account} похож на звено схемы. Стоит посмотреть, кто владельцы счетов."
+            self.answers["gemini"] = f"Счёт {account} связан со схемой. Стоит посмотреть, кто владельцы счетов."
             self.assertEqual(self.explain(account)["source"], "gemini")
 
     def test_same_question_is_asked_once(self):
