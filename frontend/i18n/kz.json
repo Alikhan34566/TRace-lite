@@ -259,8 +259,12 @@
     "senders": "жіберуші",
     "receivers": "алушы",
     "after": "{hours} сағаттан кейін",
+    "after_minutes": "{minutes} минуттан кейін",
     "usually_after": "әдетте {hours} сағаттан кейін",
+    "usually_after_minutes": "әдетте {minutes} минуттан кейін",
+    "at_once": "бірден",
     "returned": "ақша {hours} сағатта {account} шотына қайтты",
+    "returned_minutes": "ақша {minutes} минутта {account} шотына қайтты",
     "returned_no_time": "ақша {account} шотына қайтты"
   }
 }

@@ -24,6 +24,10 @@ async page => {
   await open("ACC72141", 100); await key("p"); await wait(500); ok("P сразу после открытия: банкнот нет", !(await page.locator(".flying").count())); await key("Escape"); await wait(100); ok("стрелки снова яркие", await cy(`cy.edges().every(e => +e.style("opacity") === 1)`));
   await open("ACC72141", 900); for (let n = 0; n < 5; n++) await key("p"); await wait(200); await open("ACC30496", 900); await clean("5 раз P и смена счёта"); ok("консоль чистая " + errors.join("; ").slice(0, 160), !errors.length);
 
+  // Роль «Источник» спрятана фильтром: у последнего шага кольца нет ни стрелки, ни получателя
+  await open("ACC72141", 900); await page.click("#filter"); await page.locator("#roles input").first().click(); await page.click("#filter"); await page.focus("#list"); await start(); ok("спрятана роль: показ дошёл до конца", await until(/вернулись к ACC16545/)); await wait(200);
+  ok("спрятанный счёт не отмечен, кнопка «Повторить»", !(await page.locator(".path-layer .home").count()) && /повторить/i.test(await text("path"))); await key("Escape"); await clean("спрятана роль"); ok("без ошибок " + errors.join("; ").slice(0, 120), !errors.length); errors.length = 0;
+
   // Масштаб посреди бега: точка остаётся на стрелке
   await open("ACC72141"); await start(); await wait(300); await key(" "); const box = await page.locator("#graph").boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.wheel(0, -240); await wait(300);
   const off = await page.evaluate(() => { const d = document.querySelector(".path-layer .dot"); if (!d) return 99; const b = d.getBoundingClientRect(), g = document.getElementById("graph").getBoundingClientRect(), e = document.getElementById("graph")._cyreg.cy.edges("[step = 1]")[0], p = e.renderedSourceEndpoint(), q = e.renderedTargetEndpoint(), x = b.x + b.width / 2 - g.x - p.x, y = b.y + b.height / 2 - g.y - p.y; return Math.abs(x * (q.y - p.y) - y * (q.x - p.x)) / Math.hypot(q.x - p.x, q.y - p.y); });
@@ -32,6 +36,9 @@ async page => {
   // Текст приходит посреди показа
   await page.route("**/explain?*", async r => { await new Promise(d => setTimeout(d, 2000)); await r.continue().catch(() => {}); }); await page.click("#new-file"); await page.click("#demo"); await page.waitForSelector("#upload-report:not([hidden])"); await page.click("#open-accounts"); await wait(900); await start(); await wait(300);
   ok("текста ещё нет, показ идёт", /①/.test(await text("path-caption")) && !(await page.locator(".step-mark").count())); await wait(1500); ok("текст пришёл: плашка горит", (await page.locator(".step-mark.playing").count()) > 0); await key("Escape"); await page.unroute("**/explain?*");
+
+  // Настройку «меньше движения» включили посреди бега
+  await open("ACC72141", 900); await start(); await wait(300); const ran = await page.locator(".path-layer .dot").count(); await page.emulateMedia({ reducedMotion: "reduce" }); await wait(100); ok("меньше движения посреди бега: точка исчезла", ran === 1 && !(await page.locator(".path-layer .dot").count()) && /①/.test(await text("path-caption"))); ok("меньше движения посреди бега: показ идёт дальше", await until(/②/, 3000)); await key("Escape"); await clean("смена настройки"); await page.emulateMedia({ reducedMotion: "no-preference" });
 
   // Меньше движения
   await page.emulateMedia({ reducedMotion: "reduce" }); await open("ACC72141", 500); await start(); await wait(300); ok("меньше движения: точки нет, шаг виден", !(await page.locator(".path-layer .dot").count()) && await cy(`cy.edges(".lit").length`) === 1); await shot("still"); ok("меньше движения: шаги сменяются", await until(/③/, 4000)); await key(" "); await key("ArrowRight"); ok("меньше движения: → работает", /④/.test(await text("path-caption"))); await key("Escape"); await clean("меньше движения"); await page.emulateMedia({ reducedMotion: "no-preference" });

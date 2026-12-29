@@ -312,7 +312,7 @@ export function redrawTrail() {
 /** Плашка шага в объяснении: подсвечиваем все стрелки этого шага. */
 export function hintEdges(step) {
   cy?.edges().removeClass("hinted");
-  if (step) cy?.edges(`[step = ${step}]`).addClass("hinted");
+  if (step && !showing) cy?.edges(`[step = ${step}]`).addClass("hinted"); // во время показа горит только его шаг
 }
 
 const pathOf = (line) => {
@@ -325,6 +325,7 @@ export function openPath({ still, onMove }) {
   stopTrail();
   if (closeTransfers()) { cy.resize(); place(); } // таблица закрылась, графу досталось её место
   closeRoles();
+  hintEdges(null);
   cy.edges().removeStyle("opacity line-dash-offset"); // граф мог ещё появляться
   const path = cy.edges("[?step]"), rest = cy.elements().not(path).not(path.connectedNodes()).not(cy.getElementById(trail.account));
   const of = (step) => path.filter((line) => line.data("step") === step && line.visible());

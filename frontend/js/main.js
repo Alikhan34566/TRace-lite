@@ -182,7 +182,11 @@ function onKey(event) {
   if (document.body.dataset.view !== "main" || event.ctrlKey || event.altKey || event.metaKey) return;
   const field = event.target.matches("input"), button = event.target.matches("button, a, summary");
   if (event.key === "Escape") {
-    if (field) { event.target.blur(); commandError(); }
+    if (field) {
+      event.target.blur();
+      commandError();
+      if (event.target.type === "range") stopPath(); // на ползунке порога ничего не печатают
+    }
     else stopPath() || closeRoles() || closeTransfers() || closeAccount();
   } else if (field) {
     return;

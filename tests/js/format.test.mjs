@@ -103,7 +103,12 @@ test("подписи шагов для «Показать путь»", () => {
   assert.equal(plain(stepCaption({ ...ring, hours: undefined })), "② ACC30496 → ACC39364 · 2 950 600 ₸");
   assert.equal(loopCaption({ ...last, loop_hours: undefined }), "деньги вернулись к ACC16545");
   assert.match(stepCaption({ ...ring, from: "KZ86125KZT5004100100-KZ86125KZT500410010" }), /^② KZ86125K…0010 → /);
+  assert.match(stepCaption({ ...ring, hours: 0.033 }), / · через 2 мин$/);
+  assert.match(stepCaption({ ...handOut, hours: 0.5 }), / · обычно через 30 мин$/);
+  assert.match(stepCaption({ ...ring, hours: 0 }), / · сразу$/);
+  assert.equal(loopCaption({ ...last, loop_hours: 0.067 }), "деньги вернулись к ACC16545 за 4 мин");
   useTexts(texts("kz"));
+  assert.match(stepCaption({ ...ring, hours: 0.033 }), / · 2 минуттан кейін$/);
   assert.ok(all().every((text) => !/[{}]|undefined|path\//.test(text)), all().join("\n"));
   useTexts(texts("ru"));
 });

@@ -259,8 +259,12 @@
     "senders": "отправитель|отправителя|отправителей",
     "receivers": "получатель|получателя|получателей",
     "after": "через {hours} ч",
+    "after_minutes": "через {minutes} мин",
     "usually_after": "обычно через {hours} ч",
+    "usually_after_minutes": "обычно через {minutes} мин",
+    "at_once": "сразу",
     "returned": "деньги вернулись к {account} за {hours} ч",
+    "returned_minutes": "деньги вернулись к {account} за {minutes} мин",
     "returned_no_time": "деньги вернулись к {account}"
   }
 }

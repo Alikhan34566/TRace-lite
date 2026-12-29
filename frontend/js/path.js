@@ -6,7 +6,7 @@ import { closePath, openPath } from "./graph.js";
 import { t } from "./i18n.js";
 import { createPlayer, TIMES } from "./player.js";
 
-const DOT = 3.5; // px: радиус точки на экране при любом масштабе
+const DOT = 5; // px: радиус точки на экране при любом масштабе
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const easeInOut = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2), easeOut = (x) => 1 - (1 - x) ** 3;
 
@@ -67,11 +67,13 @@ function enter({ step, phase, progress }) {
   if (phase !== "hold" || progress === 1) clearRunners();
   if (running) drawRunners(graph.lines(step));
   graph.show(done, running ? step : 0);
-  if (closed) { // первый счёт остаётся отмеченным
-    const { x, y, r } = graph.lines(step)[0].to;
+  const home = closed && graph.lines(step)[0]?.to; // стрелки может не быть: роль спрятали фильтром
+  if (home) { // первый счёт остаётся отмеченным
+    const { x, y, r } = home;
     over.append(svg("circle", { class: "ring home", cx: x, cy: y, r }));
   }
-  $("path-caption").textContent = (closed ? loopCaption : stepCaption)(steps[step - 1]);
+  const caption = (closed ? loopCaption : stepCaption)(steps[step - 1]);
+  if ($("path-caption").textContent !== caption) $("path-caption").textContent = caption; // иначе программа чтения с экрана повторит её
   markStep(step);
 }
 
@@ -121,6 +123,14 @@ function start() {
   $("path-caption").hidden = false;
   follow();
 }
+
+/** Настройку сменили посреди показа: текущий шаг рисуем заново, с точкой или без неё. */
+lessMotion.addEventListener("change", () => {
+  if (!player) return;
+  still = lessMotion.matches;
+  shown = "";
+  paint();
+});
 
 export const isPathOn = () => Boolean(player);
 

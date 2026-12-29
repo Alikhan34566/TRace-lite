@@ -74,12 +74,20 @@ export function splitSteps(text, steps) {
   return parts;
 }
 
+/** Меньше часа пишем в минутах, а меньше полминуты не пишем числом: «через 0 мин» ничего не говорит. */
+function lasting(key, hours, values = {}) {
+  if (hours >= 1) return t(key, { ...values, hours });
+  const minutes = Math.round(hours * 60);
+  return minutes ? t(`${key}_minutes`, { ...values, minutes }) : null;
+}
+
 /** Подпись шага под графом. Сторона, где счетов много, приходит числом: «25 отправителей». Часов нет, если в файле только даты. */
 export function stepCaption({ step, from, to, senders, receivers, amount_kzt, hours }) {
   const side = (account, many, key) => (account ? shortName(account) : plural(key, many));
-  const when = hours && t(receivers ? "path/usually_after" : "path/after", { hours });
+  const when = hours === undefined ? "" : lasting(receivers ? "path/usually_after" : "path/after", hours) ?? t("path/at_once");
   return [`${String.fromCharCode(0x245f + step)} ${side(from, senders, "path/senders")} → ${side(to, receivers, "path/receivers")}`, money(amount_kzt), when]
     .filter(Boolean).join(" · ");
 }
 
-export const loopCaption = ({ to, loop_hours: hours }) => t(hours ? "path/returned" : "path/returned_no_time", { account: shortName(to), hours });
+export const loopCaption = ({ to, loop_hours: hours = 0 }) =>
+  lasting("path/returned", hours, { account: shortName(to) }) ?? t("path/returned_no_time", { account: shortName(to) });

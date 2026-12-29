@@ -117,6 +117,12 @@ class SmallTrailTest(unittest.TestCase):
         steps = {(edge["from"], edge["to"]): edge["step"] for edge in self.trail(data, "B", card)["edges"]}
         self.assertEqual(steps, {("A", "B"): 1, ("B", "C"): 2, ("C", "A"): 3, ("X", "B"): None})
 
+    def test_fast_ring_keeps_its_minutes(self):
+        # С точностью до 0,1 ч пауза в две минуты превращалась в 0 и пропадала из подписи
+        data = rows("1,2026-11-01 10:00:00,A,B,900000", "2,2026-11-01 10:02:00,B,C,900000", "3,2026-11-01 10:04:00,C,A,900000")
+        steps = self.trail(data, "A", fake_card("ring", ["1", "2", "3"], cycle=["A", "B", "C"]))["steps"]
+        self.assertEqual(([one.get("hours") for one in steps], steps[-1]["loop_hours"]), ([None, 0.033, 0.033], 0.067))
+
     def test_dates_only_have_no_hours(self):
         data = rows("1,2026-11-01,A,B,900000", "2,2026-11-02,B,C,900000", "3,2026-11-03,C,A,900000")
         table, graph, cards = scored(data)

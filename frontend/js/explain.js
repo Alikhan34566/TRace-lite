@@ -70,14 +70,16 @@ export function clearExplanation() {
   $("explain-text").replaceChildren();
 }
 
-/** Стрелка под мышью: плашки её шага в тексте. */
+/** Стрелка под мышью: плашки её шага в тексте. Во время показа пути молчит: рамка там значит «идёт этот шаг». */
 export function hintStep(step) {
+  if (playing) step = null;
   for (const mark of $("explain-text").querySelectorAll("button")) mark.classList.toggle("hinted", Number(mark.dataset.step) === step);
 }
 
 /** «Показать путь»: плашки идущего шага. Класс свой, чтобы мышь его не сбрасывала. */
 export function markStep(step) {
   playing = step;
+  if (step) hintStep(null);
   for (const mark of $("explain-text").querySelectorAll("button")) mark.classList.toggle("playing", Number(mark.dataset.step) === step);
 }
 
