@@ -24,6 +24,7 @@ class Session:
         return sum(len(part) for part in (self.table, self.cards, self.skipped_rows) if part is not None)
 
 
+RUN = secrets.token_hex(4)  # метка запуска в начале id: по ней видно, что данные пропали из-за перезапуска
 # shortcut: память одного процесса, при нескольких процессах uvicorn нужно общее хранилище
 stored = {}  # id -> Session, давно не использованные первыми
 lock = Lock()
@@ -50,7 +51,7 @@ def put(session_id, session):
     Если больше всех занимает сам новый файл, не сохраняет его, ничего не удаляет и возвращает None.
     """
     if session_id not in stored:
-        session_id = secrets.token_urlsafe(32)
+        session_id = f"{RUN}.{secrets.token_urlsafe(32)}"
     session.used_at = monotonic()
     kept = {other: old for other, old in stored.items() if other != session_id} | {session_id: session}
     while len(kept) > 1:
@@ -68,6 +69,11 @@ def put(session_id, session):
     stored.clear()
     stored.update(kept)
     return session_id
+
+
+def from_last_run(session_id):
+    """Выдан ли id прошлым запуском сервера: тогда файл пропал не из-за срока."""
+    return "." in (session_id or "") and not session_id.startswith(RUN)
 
 
 def find(session_id):

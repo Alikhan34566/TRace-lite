@@ -1,0 +1,16 @@
+# Описание сервиса для Render (Blueprint). Ключи вводятся в панели Render, здесь только их названия
+services:
+  - type: web
+    name: trace-lite
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

@@ -7,6 +7,7 @@ import { remember } from "./memory.js";
 
 let shown = { part: "start" }; // что на экране сейчас: нужно, чтобы перерисовать при смене языка
 let busy = false;
+const { maxRows, demo } = document.body.dataset; // от сервера; demo есть только у открытого: там анализ долгий
 
 // Сцену грузим отдельно и после формы: без неё загрузка файла работает так же
 let runScene = () => {};
@@ -29,7 +30,8 @@ export function drawUpload(next = shown) {
   $("upload-report").hidden = part !== "report";
   $("upload-error").hidden = !error;
   for (const link of document.querySelectorAll(".skipped-link")) link.href = `api/skipped?lang=${lang}`;
-  if (part === "wait") $("checking").textContent = rows > 0 ? t("ui/checking", { rows: plural("ui/rows_count", rows) }) : t("ui/checking_file");
+  $("file-rules").textContent = t("ui/file_rules", { rows: Number(maxRows) });
+  if (part === "wait") $("checking").textContent = rows > 0 ? t(demo === undefined ? "ui/checking" : "ui/checking_demo", { rows: plural("ui/rows_count", rows) }) : t("ui/checking_file");
   if (part === "report") {
     $("found").hidden = !summary;
     if (summary) for (const [name, count] of Object.entries(tileCounts(summary))) $(`found-${name}`).textContent = number(count);
@@ -40,7 +42,7 @@ export function drawUpload(next = shown) {
     $("skip-reasons").replaceChildren(...Object.entries(report.reasons).map(([why, count]) => pair(t(`skip_reasons/${why}`), number(count))));
   }
   if (error) {
-    const expired = ["session_expired", "no_file"].includes(error.code);
+    const expired = ["session_expired", "server_restarted", "no_file"].includes(error.code);
     const [title, text] = error.code === "offline" ? [t("ui/offline_title"), t("ui/offline_upload")] : errorText(error);
     $("upload-error-title").textContent = expired || error.code === "offline" ? title : t("ui/file_refused");
     $("upload-error-text").textContent = text;

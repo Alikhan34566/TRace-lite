@@ -21,6 +21,11 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual([sessions.find(i) for i in ids], [first, second])
         self.assertIsNone(sessions.find(None))
         self.assertIsNone(sessions.find("made-up"))
+        mine = sessions.save(None, with_rows(1))
+        self.assertFalse(sessions.from_last_run(mine))
+        self.assertTrue(sessions.from_last_run("0" * 8 + mine[8:]))  # такой id выдал прошлый запуск сервера
+        for name in (None, "", "made-up"):
+            self.assertFalse(sessions.from_last_run(name), name)
 
     def test_new_file_keeps_the_known_id_and_replaces_an_unknown_one(self):
         known, new = sessions.save(None, with_rows(1)), with_rows(2)

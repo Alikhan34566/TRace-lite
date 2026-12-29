@@ -1,3 +1,7 @@
 .env
 __pycache__/
 graphify-out/
+tests/tmp/
+docs/demo/
+docs/docs ref/
+*.zip

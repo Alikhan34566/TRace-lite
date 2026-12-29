@@ -312,6 +312,11 @@ class HttpTest(unittest.TestCase):
                 self.assert_error(self.ask(path, browser=build_opener()), "no_file")
                 self.assert_error(self.ask(path, browser=build_opener(), cookie="trace_session=made-up"), "session_expired")
 
+    def test_restarted_server_says_so(self):
+        for path in ("accounts", "summary", "trail?account=A"):
+            old = f"trace_session=00000000.{'x' * 43}"  # id прошлого запуска: данные были в его памяти
+            self.assert_error(self.ask(path, browser=build_opener(), cookie=old), "server_restarted")
+
     def test_server_does_not_accept_an_invented_session_id(self):
         # Иначе можно подсунуть человеку известный id и потом читать его данные
         text = "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10"
@@ -463,6 +468,36 @@ class HttpTest(unittest.TestCase):
                 self.assertEqual((headers["X-Content-Type-Options"], headers["X-Frame-Options"]), ("nosniff", "DENY"))
                 # Страница /docs берёт скрипты с чужого сайта, строгие правила её сломали бы
                 self.assertEqual("default-src 'self'" in (headers["Content-Security-Policy"] or ""), path != "docs")
+
+    def test_health_says_only_ok(self):
+        with self.browser.open(self.url + "health", timeout=10) as response:
+            self.assertEqual((response.status, json.loads(response.read())), (200, {"status": "ok"}))
+            self.assertIsNone(response.headers["Set-Cookie"])
+
+    def test_health_answers_while_all_threads_are_busy(self):
+        # Render ждёт ответа 5 секунд, а после минуты неудач перезапускает сервер вместе со всеми данными
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10")
+        release = threading.Event()
+        threads = [threading.Thread(target=self.ask, args=("trail?account=A",)) for _ in range(45)]  # потоков у сервера 40
+        with mock.patch("backend.main.trail", side_effect=lambda *_: release.wait(9) and {}):
+            for thread in threads:
+                thread.start()
+            time.sleep(1)
+            began = time.monotonic()
+            status, _ = self.ask("health")
+            seconds = time.monotonic() - began
+            release.set()
+            for thread in threads:
+                thread.join(10)
+        self.assertEqual(status, 200)
+        self.assertLess(seconds, 1)
+
+    def test_render_file(self):
+        text = (main.FRONTEND.parent / "render.yaml").read_text(encoding="utf-8")
+        for line in ("plan: free", "startCommand: python -m backend", "healthCheckPath: /api/health", "value: production"):
+            self.assertIn(line, text)
+        for key in ("GEMINI_API_KEY", "GROQ_API_KEY"):
+            self.assertRegex(text, rf"- key: {key}\n\s+sync: false")  # значение вводят в панели Render, в файле его нет
 
     def test_page_and_its_files(self):
         root = "http://" + self.url.split("/")[2]

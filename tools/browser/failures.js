@@ -22,6 +22,17 @@ async page => {
   await page.context().clearCookies(); await page.fill("#command-input", "ACC72141"); await page.keyboard.press("Enter"); await page.waitForTimeout(500);
   ok("сессия пропала: экран загрузки без пути назад", await page.evaluate(() => document.body.dataset.view === "upload" && document.getElementById("back").hidden));
   await page.context().addCookies([{ name: "trace_session", value: "old", url: "BASE" }]); await page.evaluate(() => localStorage.setItem("loaded", "1")); await page.reload(); await view("upload"); await page.waitForTimeout(200); ok("сессия истекла: " + (await text("upload-error-text")).slice(0, 40), /удалены/.test(await text("upload-error-text")));
+  // Сервер перезапустился: у браузера id прошлого запуска
+  for (const [lang, want] of [["ru", /Сервер перезапустился, загрузите файл ещё раз/], ["kz", /Сервер қайта іске қосылды/]]) {
+    await page.click(`[data-lang=${lang}]`); await page.waitForTimeout(300); await page.context().addCookies([{ name: "trace_session", value: "00000000." + "x".repeat(43), url: "BASE" }]); await page.evaluate(() => localStorage.setItem("loaded", "1")); await page.reload(); await view("upload"); await page.waitForTimeout(300);
+    ok(`${lang}: перезапуск: ` + await text("upload-error-text"), want.test(await text("upload-error-text")) && await page.locator("#choose").isVisible() && await page.locator("#demo").isVisible());
+  }
+  await page.click("[data-lang=ru]"); await page.waitForTimeout(200);
+  // Сервер просыпается: вместо JSON страница посредника
+  await page.evaluate(() => localStorage.setItem("loaded", "1")); await page.route("**/api/summary*", r => r.fulfill({ status: 503, contentType: "text/html", body: "<html>waking up" })); await page.reload(); await view("problem"); ok("503 без JSON: " + await text("problem-title"), /Сервер не отвечает/i.test(await text("problem-title")) && await page.locator("#problem .retry").isVisible()); await page.unroute("**/api/summary*"); await page.evaluate(() => localStorage.removeItem("loaded")); await page.reload(); await view("upload");
+  // Демо-сервер: страница знает его предел и предупреждает, что анализ долгий
+  await page.route("BASE", async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('data-max-rows="50000"', 'data-max-rows="30000" data-demo') }); }); await page.reload(); await view("upload"); ok("демо-сервер: " + (await text("file-rules")), /30.000 строк/.test(await text("file-rules")));
+  await page.route("**/api/upload", async r => { await new Promise(d => setTimeout(d, 900)); await r.continue(); }); await page.click("#demo"); await page.waitForTimeout(600); ok("демо-сервер: " + await text("checking"), /Анализируем 20.793 строки, на демо-сервере это может занять до минуты/i.test(await text("checking"))); await page.waitForSelector("#upload-report:not([hidden])"); await page.unroute("**/api/upload"); await page.unroute("BASE"); await page.reload(); await page.waitForTimeout(700); await page.click("#new-file");
   await page.route("**/api/upload", r => r.abort()); await page.click("#demo"); await page.waitForTimeout(700); ok("обрыв загрузки: сообщение", /Связь прервалась/.test(await text("upload-error-text")));
   await page.unroute("**/api/upload"); await page.route("**/api/upload", r => r.fulfill({ status: 502, body: "<html>bad gateway" })); await page.click("#demo"); await page.waitForTimeout(700); ok("502 без JSON: сообщение", /Связь прервалась/.test(await text("upload-error-text")));
   return out.join("\n");

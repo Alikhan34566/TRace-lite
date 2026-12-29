@@ -15,15 +15,15 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
 from backend import sessions
 from backend.config import (
-    EXPLAINS_PER_MINUTE, LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, REFUSE_SECONDS, REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS,
-    UPLOAD_WAIT_SECONDS, UPLOADS_AT_ONCE, UPLOADS_PER_MINUTE,
+    EXPLAINS_PER_MINUTE, LEVEL_RED, MAX_ACCOUNTS_IN_ANSWER, MAX_FILE_MB, MAX_ROWS, PRODUCTION, REFUSE_SECONDS,
+    REQUESTS_PER_MINUTE, SCORE_MAX, TOP_ACCOUNTS, UPLOAD_WAIT_SECONDS, UPLOADS_AT_ONCE, UPLOADS_PER_MINUTE,
 )
 from backend.deadline import BodyDeadline
 from backend.explain import LANGUAGES, explain
@@ -45,7 +45,7 @@ SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY"}
 PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 
 # На открытом сервере /docs нет: она берёт скрипты с чужого сайта
-app = FastAPI(title="TRACE Lite", redoc_url=None, openapi_url=None if os.environ.get("RENDER") else "/openapi.json")
+app = FastAPI(title="TRACE Lite", redoc_url=None, openapi_url=None if PRODUCTION or os.environ.get("RENDER") else "/openapi.json")
 # Windows берёт типы из реестра, там они бывают другими, а с nosniff браузер такой скрипт не запустит
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("font/woff2", ".woff2")
@@ -141,7 +141,7 @@ def own_session(request: Request):
     session_id = request.cookies.get(COOKIE)
     session = sessions.find(session_id)
     if session is None:
-        raise LoadError("session_expired" if session_id else "no_file")
+        raise LoadError("server_restarted" if sessions.from_last_run(session_id) else "session_expired" if session_id else "no_file")
     return session
 
 
@@ -194,9 +194,17 @@ def upload_turn():
         upload_slots.release()
 
 
+@app.get("/api/health")
+async def health():
+    """Для Render. async, чтобы отвечать и тогда, когда все потоки заняты: без ответа Render перезапустит сервер."""
+    return {"status": "ok"}
+
+
 @app.get("/", include_in_schema=False)
 def page():
-    return FileResponse(FRONTEND / "index.html")
+    """Экрану нужны предел строк и то, что это демо-сервер: там анализ долгий, и об этом предупреждаем."""
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("<body", f'<body data-max-rows="{MAX_ROWS}"{" data-demo" * PRODUCTION}', 1))
 
 
 @app.get("/demo.csv")

@@ -41,12 +41,12 @@ async function attempt(action) {
     problem = null;
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    if (["no_file", "session_expired"].includes(error.code)) {
+    if (["no_file", "session_expired", "server_restarted"].includes(error.code)) {
       problem = null;
       remember(false);
       state.summary = null; // файла на сервере нет: возвращаться некуда
       allowBack(false);
-      drawUpload({ part: "start", error: error.code === "session_expired" ? error : null });
+      drawUpload({ part: "start", error: error.code === "no_file" ? null : error });
       show("upload");
     } else {
       problem = error;

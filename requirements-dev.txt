@@ -1,0 +1,3 @@
+# Только для разработки. Тестам Python хватает стандартного unittest, проверкам экрана нужен playwright-cli из npm
+-r requirements.txt
+pip-audit==2.10.1

@@ -9,7 +9,7 @@ import pandas as pd
 
 from backend.config import (
     LOCAL_UTC_OFFSET_HOURS, MAX_ACCOUNT_CHARS, MAX_AMOUNT_KZT, MAX_BROKEN_SHARE, MAX_COLUMNS, MAX_LINE_CHARS, MAX_ROWS,
-    MAX_TX_ID_CHARS, RATES,
+    MAX_TX_ID_CHARS, PRODUCTION, RATES,
 )
 
 REQUIRED = ["tx_id", "timestamp", "from_account", "to_account", "amount"]
@@ -53,7 +53,7 @@ def read_rows(data):
     if not rows:
         raise LoadError("empty_file")
     if len(rows) - 1 > MAX_ROWS:
-        raise LoadError("too_many_rows", max_rows=MAX_ROWS)
+        raise LoadError("too_many_rows_demo" if PRODUCTION else "too_many_rows", max_rows=MAX_ROWS)
     if len(rows[0][1]) > MAX_COLUMNS:
         raise LoadError("too_many_columns", max_columns=MAX_COLUMNS)
 
