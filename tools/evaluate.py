@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # чтобы `python tools/evaluate.py` видел backend/
 from backend.graph import build_graph
-from backend.loader import load_csv, load_labels
+from backend.loader import LoadError, load_csv, load_labels
 from backend.metrics import measure
 from backend.scoring import run_rules, score_accounts
 
@@ -26,14 +26,20 @@ def evaluate(data, labels_data):
 
 
 def percent(value):
-    return "—" if value is None else f"{value:.0%}"
+    """Округляет как экран: половину вверх."""
+    return "—" if value is None else f"{int(value * 1000 + 0.5) / 10:g}%".replace(".", ",")
 
 
 def main():
     if len(sys.argv) not in (1, 3):
         sys.exit("Нужны два файла: python tools/evaluate.py переводы.csv разметка.csv")
     paths = sys.argv[1:] or (DATA / "demo.csv", DATA / "answers.csv")
-    *_, rows = evaluate(*(Path(path).read_bytes() for path in paths))
+    try:
+        *_, rows = evaluate(*(Path(path).read_bytes() for path in paths))
+    except LoadError as error:
+        sys.exit(f"Файл не подошёл: {error.code} {error.details}")
+    except OSError as error:
+        sys.exit(f"Файл не открылся: {error}")
     print(f"{'Порог':<7}{'Precision':<11}{'Recall':<8}{'Найдено':<9}{'Лишние':<8}Пропущено")
     for row in rows:
         print(f"{row['threshold']:<7}{percent(row['precision']):<11}{percent(row['recall']):<8}{row['tp']:<9}{row['fp']:<8}{row['fn']}")

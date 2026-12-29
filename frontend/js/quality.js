@@ -36,6 +36,8 @@ export function drawQuality(next = {}) {
   $("quality-result").hidden = !found;
   $("labels-error").hidden = !error;
   if (error) [$("labels-error-title").textContent, $("labels-error-text").textContent] = errorText(error);
+  // Общий совет «разделите на части» здесь вреден: вторая часть заменила бы первую
+  if (["file_too_large", "too_many_rows", "too_many_rows_demo"].includes(error?.code)) $("labels-error-text").textContent = t("quality/too_big");
   $("labels-skipped").textContent = report?.skipped ? t("quality/skipped", { ...report,
     reasons: Object.entries(report.reasons).map(([why, count]) => `${t(`skip_reasons/${why}`)}: ${number(count)}`) }) : "";
   if (!found) return;
