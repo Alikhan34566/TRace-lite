@@ -79,11 +79,10 @@ def find_steps(table, reasons, account):
 def find_evidence(table, reasons, account):
     """Переводы, на которых стоит объяснение: по шагам, а без шагов по причинам. У надбавок своих переводов нет."""
     ids, proof = {reason["rule"]: reason["tx_ids"] for reason in reasons}, table["tx_id"].isin
-    steps = find_steps(table, reasons, account)
-    if not steps:
+    if "ring" in ids:  # на шаг кольца ровно один перевод, номера уже по порядку шагов
+        return [{"step": n, "tx_ids": [tx_id]} for n, tx_id in enumerate(ids["ring"], 1)]
+    if not find_steps(table, reasons, account):
         groups = [({"rule": rule}, proof(tx_ids)) for rule, tx_ids in ids.items()]
-    elif "ring" in ids:
-        groups = [({"step": step["step"]}, proof([tx_id])) for step, tx_id in zip(steps, ids["ring"])]
     else:
         fan, incoming = proof(ids["fan"]), table["to_account"] == account
         groups = [({"step": 1}, fan & incoming), ({"step": 2}, fan & ~incoming)]

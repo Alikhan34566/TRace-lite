@@ -253,8 +253,11 @@ function drawTransfers(next, line) {
   $("transfers-title").textContent = proof ? proofTitle(edge) : `${ends(edge.from)} → ${ends(edge.to)}: ${money(edge.total_kzt)}`;
   $("transfers-rows").replaceChildren(...edge.transfers.map(({ tx_id, timestamp, from, to, amount, currency }) => {
     const row = el("tr"), sum = el("td", "num", money(amount, currency === "KZT" ? "₸" : currency));
-    if (proof) row.append(...[tx_id, dateText(timestamp), from, to].map((value) => el("td", "", value)), sum);
-    else row.append(el("td", "", dateText(timestamp)), sum);
+    row.append(el("td", "", dateText(timestamp)), sum); // сумма раньше счетов: длинные номера вытолкнули бы её за край
+    if (proof) {
+      row.prepend(el("td", "", tx_id));
+      row.append(el("td", "", from), el("td", "", to));
+    }
     return row;
   }));
   $("transfers-note").textContent = [

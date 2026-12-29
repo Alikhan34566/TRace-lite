@@ -6,7 +6,7 @@ async page => {
   const api = path => page.evaluate(p => fetch(p).then(r => r.json()), path), cy = f => page.evaluate(`(() => { const cy = document.getElementById("graph")._cyreg.cy; return ${f}; })()`);
   const open = async a => { await page.fill("#command-input", a); await key("Enter"); await page.waitForFunction(name => document.getElementById("card-account").textContent === name && !document.getElementById("explain-text").hidden, a); await wait(900); };
   const lines = page.locator("#evidence-rows button"), cells = () => page.locator("#transfers-rows tr").evaluateAll(all => all.map(row => [...row.cells].map(cell => cell.textContent)));
-  const digits = s => Number(s.replace(/[^\d,]/g, "").replace(",", ".")), total = rows => rows.reduce((sum, row) => sum + digits(row[4]), 0);
+  const digits = s => Number(s.replace(/[^\d,]/g, "").replace(",", ".")), total = rows => rows.reduce((sum, row) => sum + digits(row[2]), 0);
   const load = async button => { await button(); await page.waitForSelector("#upload-report:not([hidden])"); await page.click("#open-accounts"); await page.waitForSelector("#dossier:not([hidden])"); await wait(1500); };
 
   await page.goto("BASE"); await load(() => page.click("#demo"));
@@ -15,9 +15,9 @@ async page => {
   ok("кольцо, строки: " + plain(await text("evidence-rows")), await lines.count() === 5 && plain(await lines.first().innerText()) === "1 TX008031"); await shot("ring");
   let same = true; for (const [n, one] of ring.entries()) {
     await lines.nth(n).click(); const rows = await cells(), arrow = trail.edges.find(e => e.step === one.step);
-    same &&= rows.map(r => r[0]).join() === one.tx_ids.join() && rows[0][2] === arrow.from && rows[0][3] === arrow.to && digits((await text("transfers-title")).split(":")[1]) === arrow.total_kzt && await cy(`cy.edges(".opened").map(e => e.data("step")).join()`) === String(one.step);
+    same &&= rows.map(r => r[0]).join() === one.tx_ids.join() && rows[0][3] === arrow.from && rows[0][4] === arrow.to && digits((await text("transfers-title")).split(":")[1]) === arrow.total_kzt && await cy(`cy.edges(".opened").map(e => e.data("step")).join()`) === String(one.step);
   }
-  ok("кольцо: переводы, счета и сумма как на стрелке, 5 строк", same); ok("валюта в сумме: " + (await cells())[0][4], /USD/.test((await cells())[0][4])); await shot("ring-table");
+  ok("кольцо: переводы, счета и сумма как на стрелке, 5 строк", same); ok("валюта в сумме: " + (await cells())[0][2], /USD/.test((await cells())[0][2])); await shot("ring-table");
   await key("Escape"); ok("Esc закрыл таблицу, счёт открыт", !(await seen("transfers")) && await seen("dossier"));
   await page.locator("#explain-text [data-step='3']").first().click(); ok("кружок 3 в тексте: " + await text("transfers-title"), (await cells()).map(r => r[0]).join() === ring[2].tx_ids.join());
   await lines.nth(1).focus(); await key("Enter"); ok("клавиатура: Enter открыл шаг 2", (await cells())[0][0] === ring[1].tx_ids[0]);
@@ -31,7 +31,7 @@ async page => {
   ok("дроп: " + plain(await text("evidence-rows")), /^1 TX\d+, TX\d+ · ещё 23 2 TX\d+, TX\d+ · ещё 7$/.test(plain(await text("evidence-rows")))); await shot("drop");
   for (const [n, count, sum] of [[0, 25, 2618000], [1, 9, 2487100]]) {
     await lines.nth(n).click(); const rows = await cells(), arrows = (await api("api/trail?account=ACC79130")).edges.filter(e => e.step === n + 1).reduce((all, e) => all + e.total_kzt, 0);
-    ok(`дроп, шаг ${n + 1}: ${rows.length} переводов, ${total(rows)}`, rows.length === count && Math.abs(total(rows) - sum) < 1 && Math.abs(arrows - sum) < 5 && digits((await text("transfers-title")).split(":")[1]) === sum && rows.every(r => r[n ? 2 : 3] === "ACC79130"));
+    ok(`дроп, шаг ${n + 1}: ${rows.length} переводов, ${total(rows)}`, rows.length === count && Math.abs(total(rows) - sum) < 1 && Math.abs(arrows - sum) < 5 && digits((await text("transfers-title")).split(":")[1]) === sum && rows.every(r => r[n ? 3 : 4] === "ACC79130"));
   } await shot("drop-table");
   ok("таблица помещается по ширине", await page.evaluate(() => { const box = document.querySelector("#transfers .table-scroll"); return box.scrollWidth <= box.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
 
@@ -49,6 +49,10 @@ async page => {
   ok("транзит: " + plain(await text("evidence-rows")) + "; " + await text("transfers-title"), await lines.count() === 1 && found.length === 5 && total(found) === 3900000 && /Транзит: 5.переводов/.test(await text("transfers-title")));
   const edges = (await api("api/trail?account=ACC20000")).edges; ok("транзит: сумма как на стрелках", edges.reduce((all, e) => all + e.total_kzt, 0) === total(found));
   ok("тег в tx_id остался текстом", found[0][0] === "<img src=x onerror=alert(1)>" && (await text("evidence-rows")).includes("<img src=x") && !(await page.locator("#main img").count()) && !alerts.length);
+  // Номера переводов и счетов как в банке: сумма видна без прокрутки вбок
+  const bank = n => `KZ86125KZT500410010${n % 5}`, real = [0, 1, 2, 3, 4].map(n => `3f2b8c1e-7a4d-4e9b-9c55-0a1b2c3d4e5${n},2026-11-2${n} 10:00:00,${bank(n)},${bank(n + 1)},${3000000 - n * 40000}`);
+  await page.click("#new-file"); await load(() => page.setInputFiles("#file", { name: "bank.csv", mimeType: "text/csv", buffer: Buffer.from(["tx_id,timestamp,from_account,to_account,amount", ...real].join("\n")) })); await open(bank(0)); await lines.first().click(); await shot("bank");
+  ok("длинные номера: сумма видна", await page.evaluate(() => { const box = document.querySelector("#transfers .table-scroll"), sum = box.querySelector("tbody .num"); return sum.getBoundingClientRect().right <= box.getBoundingClientRect().left + box.clientWidth + 1; }));
   ok("консоль чистая " + errors.join("; "), !errors.length);
   return out.join("\n");
 }
