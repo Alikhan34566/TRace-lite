@@ -14,6 +14,8 @@ from backend.config import (
 )
 
 REQUIRED = ["tx_id", "timestamp", "from_account", "to_account", "amount"]
+# Другие названия тех же колонок: так они называются в файле организаторов
+ALIASES = {"transaction_id": "tx_id", "sender_account": "from_account", "receiver_account": "to_account"}
 LABEL_COLUMNS = ["main_account", "is_suspicious", "scheme"]
 REASONS = ("bad_row", "duplicate_tx", "empty_amount", "bad_amount", "negative_amount", "huge_amount", "bad_date",
            "empty_tx_id", "empty_account", "long_field", "bad_account", "self_transfer", "unknown_currency")
@@ -60,6 +62,8 @@ def read_rows(data, required=REQUIRED):
         raise LoadError("too_many_columns", max_columns=MAX_COLUMNS)
 
     header = [name.strip().lower() for name in rows[0][1]]
+    # Если есть и наше название, и другое, берём наше, а вторую колонку не трогаем
+    header = [ALIASES[name] if name in ALIASES and ALIASES[name] not in header else name for name in header]
     missing = [name for name in required if name not in header]
     if missing:
         raise LoadError("missing_columns", missing=missing)

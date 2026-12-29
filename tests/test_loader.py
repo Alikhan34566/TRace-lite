@@ -161,6 +161,18 @@ class LoadCsvTest(unittest.TestCase):
         self.assert_rejected(b"tx_id,timestamp,to_account\n1,2,3", "missing_columns",
                              missing=["from_account", "amount"])
 
+    def test_other_column_names(self):
+        header = "transaction_id,timestamp,sender_account,receiver_account,amount,channel,city,sender_account_age_days"
+        table, report, _ = load_csv(csv_bytes("T1,2026-11-01 00:25:07,ACC0041,ACC0145,2670,card,Алматы,627", header=header))
+        self.assertEqual((report["accepted"], report["skipped"]), (1, 0))
+        row = table.iloc[0]
+        self.assertEqual((row["tx_id"], row["from_account"], row["to_account"], row["amount_kzt"], row["currency"]),
+                         ("T1", "ACC0041", "ACC0145", 2670, "KZT"))
+
+    def test_our_column_name_wins(self):
+        table, _, _ = load_csv(csv_bytes(GOOD + ",other", header=HEADER + ",sender_account"))
+        self.assertEqual(table.iloc[0]["from_account"], GOOD.split(",")[2])
+
     def test_duplicate_columns(self):
         self.assert_rejected(csv_bytes(GOOD + ",5", header=HEADER + ",amount"), "duplicate_columns",
                              duplicates=["amount"])
