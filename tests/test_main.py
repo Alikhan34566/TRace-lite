@@ -11,6 +11,7 @@ import unittest
 from http.client import HTTPConnection
 from unittest import mock
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 import uvicorn
@@ -741,6 +742,54 @@ class HttpTest(unittest.TestCase):
         self.assertIn("Acc1", [node["account"] for node in json.loads(self.ask("trail?account=ACC1")[1])["nodes"]])
         for name in ("B", "b"):  # разные счета: точное совпадение важнее
             self.assertEqual(json.loads(self.ask(f"accounts/{name}")[1])["account"], name)
+
+    def report(self, account, lang="ru", browser=None):
+        with (browser or self.browser).open(f"{self.url}accounts/{quote(account)}/report.csv?lang={lang}", timeout=10) as response:
+            text = response.read().decode("utf-8-sig")
+            return list(csv.reader(io.StringIO(text, newline=""), delimiter=";")), response.headers
+
+    def test_report_has_every_transfer_of_the_account(self):
+        self.ask("upload", (main.FRONTEND.parent / "data" / "demo.csv").read_text(encoding="utf-8"))
+        number = lambda text: float(text.replace(",", "."))
+        for account in ("ACC72141", "ACC79130", "ACC28017", "ACC69617", "ACC96277"):
+            with self.subTest(account):
+                card = json.loads(self.ask(f"accounts/{account}")[1])["summary"]
+                (header, *rows), headers = self.report(account)
+                self.assertEqual(header, ["tx_id", "Дата", "Откуда", "Куда", "Сумма", "Валюта", "Сумма в тенге", "Шаг или правило"])
+                self.assertEqual(headers["Content-Disposition"], f'attachment; filename="trace_{account}.csv"')
+                self.assertEqual(len(rows), card["tx_count"])
+                self.assertEqual([row[1] for row in rows], sorted(row[1] for row in rows))
+                for side, name in ((3, "in_kzt"), (2, "out_kzt")):
+                    self.assertAlmostEqual(sum(number(row[6]) for row in rows if row[side] == account), card[name], delta=1)
+                # Шаги и правила те же, что в «Основании». Переводы кольца между чужими счетами сюда не входят
+                texts = json.loads((I18N / "ru.json").read_text(encoding="utf-8"))
+                marks = {}
+                for one in self.explain(account)["evidence"]:
+                    for tx_id in one["tx_ids"]:
+                        marks.setdefault(tx_id, []).append(f"Шаг {one['step']}" if "step" in one else texts["rule_names"][one["rule"]])
+                self.assertEqual([row[7] for row in rows], [", ".join(marks.get(row[0], [])) for row in rows])
+        self.assertEqual(self.report("ACC72141", "kz")[0][0][1:4], ["Күні", "Қайдан", "Қайда"])
+        ring = {row[0]: row for row in self.report("ACC29257")[0]}
+        self.assertEqual(ring["TX008843"][4:], ["5544,53", "USD", "2772265", "Шаг 5"])  # запятая: русский Excel видит число
+
+    def test_report_is_safe_to_open(self):
+        rows = ["=1+1,2026-11-01,Счёт_1,B,10", '"x,=1+1",2026-11-02 10:30,Счёт_1,B,10.5']
+        self.ask("upload", "\n".join(["tx_id,timestamp,from_account,to_account,amount", *rows]))
+        (_, first, second), headers = self.report("Счёт_1")
+        self.assertEqual(first, ["'=1+1", "2026-11-01", "Счёт_1", "B", "10", "KZT", "10", ""])
+        self.assertEqual((second[0], second[1], second[4]), ("x,'=1+1", "2026-11-02 10:30:00", "10,5"))
+        self.assertEqual(headers["Content-Disposition"], 'attachment; filename="trace______1.csv"')
+
+    def test_report_errors(self):
+        self.assert_error(self.ask("accounts/A/report.csv"), "no_file")
+        self.ask("upload", self.RING)
+        self.assert_error(self.ask("accounts/NOBODY/report.csv"), "account_not_found")
+        self.assert_error(self.ask("accounts/..%2F..%2FACC10000/report.csv"), "account_not_found")
+        self.assert_error(self.ask("accounts/ACC10000/report.csv?lang=en"), "bad_request")
+        self.assert_error(self.ask("accounts/ACC10000/report.csv", browser=build_opener()), "no_file")
+        other = build_opener(HTTPCookieProcessor())
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n1,2026-11-01,A,B,10", browser=other)
+        self.assert_error(self.ask("accounts/ACC10000/report.csv", browser=other), "account_not_found")
 
     def test_skipped_file_does_not_run_formulas(self):
         # Excel выполняет ячейку, которая начинается с =, +, - или @. Числа при этом портить нельзя.

@@ -6,7 +6,8 @@ import { lang, t } from "./i18n.js";
 import { errorText } from "./upload.js";
 
 const NAMES = { gemini: "Gemini", groq: "Groq" };
-let account = null, asked = 0, playing = null, evidence = [];
+let account = null, asked = 0, playing = null, loading = null;
+export let evidence = [];
 
 /** Виден один вид блока: wait, text или error. */
 function show(view) {
@@ -63,10 +64,15 @@ function draw({ text, steps_used, source, evidence: found }) {
 }
 
 /** lines: сколько будет строк в «Основании». Держим под них место, иначе «Причины» прыгнут, когда придёт текст. */
-export async function loadExplanation(next, lines) {
+export function loadExplanation(next, lines) {
+  return loading = load(next, lines);
+}
+
+async function load(next, lines) {
   account = next;
   if (lines !== undefined) $("explain-wait").style.setProperty("--lines", lines);
   const mine = ++asked;
+  evidence = [];
   show("wait");
   let answer;
   try {
@@ -78,6 +84,11 @@ export async function loadExplanation(next, lines) {
     return show("error");
   }
   if (mine === asked) draw(answer); // пока ждали, могли открыть другой счёт или сменить язык
+}
+
+/** Ждёт объяснение, которое уже грузится, нового запроса не шлёт. Пока ждали, могли сменить язык: тогда ждём новое. */
+export async function explained() {
+  for (let seen; seen !== loading;) await (seen = loading);
 }
 
 export function clearExplanation() {

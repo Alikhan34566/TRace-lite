@@ -248,34 +248,41 @@ function drawTransfers(next, line) {
   cy.edges().removeClass("opened");
   line?.addClass("opened");
   $("transfers").hidden = false;
-  const proof = !edge.from; // открыли из «Основания»: счета в переводах разные, поэтому видны и они
+  const proof = !edge.from;
   $("transfers").classList.toggle("proof", proof);
   $("transfers-title").textContent = proof ? proofTitle(edge) : `${ends(edge.from)} → ${ends(edge.to)}: ${money(edge.total_kzt)}`;
-  $("transfers-rows").replaceChildren(...edge.transfers.map(({ tx_id, timestamp, from, to, amount, currency }) => {
-    const row = el("tr"), sum = el("td", "num", money(amount, currency === "KZT" ? "₸" : currency));
-    row.append(el("td", "", dateText(timestamp)), sum); // сумма раньше счетов: длинные номера вытолкнули бы её за край
-    if (proof) {
-      row.prepend(el("td", "", tx_id));
-      row.append(el("td", "", from), el("td", "", to));
-    }
-    return row;
-  }));
-  $("transfers-note").textContent = [
-    edge.transfers.length < edge.count && t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }),
-    edge.rule === "account_age" && t("ui/largest_only"),
-  ].filter(Boolean).join(" ");
+  $("transfers-rows").replaceChildren(...transferRows(edge));
+  $("transfers-note").textContent = transfersNote(edge);
 }
 
-function proofTitle({ step, rule, count }) {
+/** Строки таблицы. Без from это «Основание»: счета в переводах разные, поэтому видны и они. */
+export const transferRows = (edge) => edge.transfers.map(({ tx_id, timestamp, from, to, amount, currency }) => {
+  const row = el("tr"), sum = el("td", "num", money(amount, currency === "KZT" ? "₸" : currency));
+  row.append(el("td", "", dateText(timestamp)), sum); // сумма раньше счетов: длинные номера вытолкнули бы её за край
+  if (!edge.from) {
+    row.prepend(el("td", "", tx_id));
+    row.append(el("td", "", from), el("td", "", to));
+  }
+  return row;
+});
+
+export const transfersNote = (edge) => [
+  edge.transfers.length < edge.count && t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }),
+  edge.rule === "account_age" && t("ui/largest_only"),
+].filter(Boolean).join(" ");
+
+export function proofTitle({ step, rule, count }) {
   if (step) return `${t("ui/step", { step })}: ${money(trail.steps.find((one) => one.step === step).amount_kzt)}`;
   return `${t(`rule_names/${rule}`)}: ${plural("ui/transfers_count", count)}`;
 }
 
 const stepLines = (step) => cy.edges(`[step = ${step ?? 0}]`);
 
+export const asProof = ({ step, rule, tx_ids, transfers }) => ({ step, rule, count: tx_ids.length, transfers });
+
 /** Переводы одной записи «Основания». */
-export function openEvidence({ step, rule, tx_ids, transfers }) {
-  drawTransfers({ step, rule, count: tx_ids.length, transfers }, stepLines(step));
+export function openEvidence(one) {
+  drawTransfers(asProof(one), stepLines(one.step));
   $("graph-cursor").textContent = $("transfers-title").textContent; // слышно в программе чтения с экрана
   $("transfers").scrollIntoView({ block: "nearest" }); // в узком окне граф выше досье
 }
@@ -335,6 +342,20 @@ export function redrawTrail() {
 export function hintEdges(step) {
   cy?.edges().removeClass("hinted");
   if (step && !showing) cy?.edges(`[step = ${step}]`).addClass("hinted"); // во время показа горит только его шаг
+}
+
+/** Граф картинкой на белом фоне. Цвета берутся из tokens.css, поэтому на миг включаем там светлые: экран моргнуть не успевает. */
+export function picture() {
+  stopTrail();
+  cy.edges().removeStyle("opacity line-dash-offset"); // граф мог ещё появляться
+  const root = document.documentElement;
+  root.classList.add("paper");
+  const outline = { selector: "node[!group]", style: { "border-width": 1.5, "border-color": css("--label") } }; // светлый узел на белом без неё не виден
+  cy.style().fromJson([...style(), outline]).update();
+  const image = cy.png({ full: true, scale: 2, bg: css("--bg") });
+  root.classList.remove("paper");
+  cy.style().fromJson(style()).update();
+  return image;
 }
 
 const pathOf = (line) => {

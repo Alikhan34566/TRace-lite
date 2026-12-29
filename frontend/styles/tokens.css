@@ -71,6 +71,17 @@
   --dossier-width: 400px;
 }
 
+/* Белый лист отчёта и картинка графа для него */
+:root.paper, .report {
+  --bg: #FFFFFF;
+  --panel: #FFFFFF;
+  --selected: #FFFFFF;
+  --text: #000000;
+  --label: #333333;
+  --line: #999999;
+  --edge: #444444;
+}
+
 [data-view="main"], [data-view="quality"] { --trim: var(--label); }
 
 @media (min-width: 1700px) {

@@ -11,10 +11,11 @@ import { remember, wasLoaded } from "./memory.js";
 import { isPathOn, setSteps, stepPath, stopPath, togglePath } from "./path.js";
 import { letters, revealDossier, rollTiles, unfold } from "./motion.js";
 import { drawQuality, loadQuality, takeLabels } from "./quality.js";
+import { printReport, saveCsv } from "./report.js";
 import { drawUpload, errorText, setUpUpload } from "./upload.js";
 
 const WAIT_MS = 250; // ползунок остановился
-const state = { filter: "all", accounts: [], summary: null, startThreshold: null, card: null };
+const state = { filter: "all", accounts: [], summary: null, startThreshold: null, card: null, trail: null };
 let problem = null, again = null, opening = 0, moving = 0;
 
 /** Файл ещё на сервере: с экрана загрузки можно вернуться к счетам. */
@@ -108,7 +109,7 @@ function openAccount(account) {
       return;
     }
     if (mine !== opening) return; // пока ждали ответ, открыли другой счёт
-    state.card = card;
+    Object.assign(state, { card, trail });
     commandError();
     syncCommand();
     markOpened(card.account); // номер мог быть набран в другом регистре
@@ -259,6 +260,11 @@ $("quality").addEventListener("click", ({ target }) => {
   openAccount(account);
 });
 $("reset").addEventListener("click", () => setThreshold(state.startThreshold, 0));
+$("report-pdf").addEventListener("click", () => printReport(() => state, () => {
+  stopPath();
+  drawDossier(state.card, state.summary.threshold); // цифры и строки могли ещё появляться
+}));
+$("report-csv").addEventListener("click", () => attempt(() => saveCsv(state.card.account)));
 $("command-input").addEventListener("input", () => commandError());
 $("command").addEventListener("submit", (event) => {
   event.preventDefault();

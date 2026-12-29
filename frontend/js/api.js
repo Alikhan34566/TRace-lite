@@ -43,6 +43,16 @@ export function sendFile(file, path = "api/upload") {
   return get(path, { method: "POST", body });
 }
 
+/** Имя файла придумывает сервер: он же убирает из него лишние знаки. */
+export async function getReport(account, lang) {
+  const response = await send(`api/accounts/${encodeURIComponent(account)}/report.csv?lang=${lang}`);
+  try {
+    return { name: response.headers.get("content-disposition").match(/"(.+)"/)[1], blob: await response.blob() };
+  } catch {
+    throw new ApiError("offline");
+  }
+}
+
 export async function getDemo(name = "demo.csv") {
   const response = await send(name);
   try {

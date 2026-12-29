@@ -9,6 +9,7 @@ import re
 from collections import defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from time import monotonic
@@ -31,6 +32,7 @@ from backend.explain import LANGUAGES, explain
 from backend.graph import build_graph
 from backend.loader import LoadError, load_csv, load_labels
 from backend.metrics import measure
+from backend.rules.base import by_time
 from backend.scoring import run_rules, score_accounts
 from backend.sessions import Session
 from backend.trail import find_evidence, trail
@@ -279,6 +281,14 @@ def safe_cell(value):
     return re.sub(r'(^|[,;\t\r\n])(?=[\s"\u200b\ufeff]*[=+\-@＝＋－＠])', r"\1'", value)
 
 
+def csv_file(rows, name):
+    out = io.StringIO()
+    # utf-8-sig и точка с запятой: так файл сразу открывается в Excel
+    csv.writer(out, delimiter=";").writerows(rows)
+    return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @app.get("/api/skipped")
 def skipped(session: Own, lang: Literal["ru", "kz"] = "ru"):
     """CSV с пропущенными строками: номер строки, причина словами и сами поля."""
@@ -286,12 +296,7 @@ def skipped(session: Own, lang: Literal["ru", "kz"] = "ru"):
         raise LoadError("no_file")
     names = json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))["skip_reasons"]
     header, *rows = session.skipped_rows
-    out = io.StringIO()
-    # utf-8-sig и точка с запятой: так файл сразу открывается в Excel
-    csv.writer(out, delimiter=";").writerows(
-        [map(safe_cell, header), *([line, names[why], *map(safe_cell, row)] for line, why, *row in rows)])
-    return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="skipped.csv"'})
+    return csv_file([map(safe_cell, header), *([line, names[why], *map(safe_cell, row)] for line, why, *row in rows)], "skipped.csv")
 
 
 def top(session, rule):
@@ -328,6 +333,31 @@ def account_explanation(session: Loaded, account_id: str, lang: str = "ru"):
         raise LoadError("bad_language")
     name = find_account(session, account_id)
     return {**explain(session, name, lang), "evidence": find_evidence(session.table, session.cards[name]["reasons"], name)}
+
+
+def excel_number(value):
+    """Запятая вместо точки: иначе русский Excel примет число за текст или дату."""
+    return f"{Decimal(str(value)):f}".removesuffix(".0").replace(".", ",")
+
+
+@app.get("/api/accounts/{account_id:path}/report.csv")
+def account_report(session: Loaded, account_id: str, lang: Literal["ru", "kz"] = "ru"):
+    """Все переводы счёта. Шаг или правило те же, что в «Основании»."""
+    name, table = find_account(session, account_id), session.table
+    words = json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+    marks = defaultdict(list)
+    for one in find_evidence(table, session.cards[name]["reasons"], name):
+        mark = words["ui"]["step"].format(step=one["step"]) if "step" in one else words["rule_names"][one["rule"]]
+        for tx_id in one["tx_ids"]:
+            marks[tx_id].append(mark)
+    own = by_time(table[(table["from_account"] == name) | (table["to_account"] == name)])
+    header = ["tx_id", *(words["ui"][key] for key in ("date", "from", "to", "amount")),
+              *(words["report"][key] for key in ("currency", "amount_kzt", "basis"))]
+    rows = ([tx_id, str(when).removesuffix(" 00:00:00"), sender, receiver, excel_number(amount), currency, excel_number(kzt),
+             ", ".join(marks[tx_id])] for tx_id, when, sender, receiver, amount, currency, kzt in zip(*(own[column].tolist() for column in (
+                 "tx_id", "timestamp", "from_account", "to_account", "amount", "currency", "amount_kzt"))))
+    # Буквы не из латиницы в заголовок ответа не помещаются
+    return csv_file([header, *(map(safe_cell, row) for row in rows)], f"trace_{re.sub(r'[^A-Za-z0-9_-]', '_', name)}.csv")
 
 
 @app.get("/api/accounts/{account_id:path}")

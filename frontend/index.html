@@ -178,7 +178,12 @@
         <p data-i18n="ui/choose_dossier"></p>
       </div>
       <div class="dossier" id="dossier" hidden>
-        <p id="card-account" class="account-name"></p>
+        <div class="dossier-head">
+          <p id="card-account" class="account-name"></p>
+          <button type="button" id="report-pdf" data-i18n-label="report/download_pdf">PDF</button>
+          <button type="button" id="report-csv" data-i18n-label="report/download_csv">CSV</button>
+        </div>
+        <p id="report-status" class="small" role="status"></p>
         <div class="risk" id="card-risk">
           <strong id="card-score"></strong>
           <p id="card-level" class="caption"></p>
@@ -270,6 +275,8 @@
       <button type="button" id="demo-labels" class="button" data-i18n="quality/demo"></button>
     </div>
   </section>
+
+  <article id="report" class="report"></article>
 
   <footer class="hints">
     <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="ui/key_list"></span></span>
