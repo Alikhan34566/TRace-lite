@@ -51,9 +51,7 @@ def ring_steps(table, tx_ids):
              for n, row in enumerate(found.itertuples(), 1)]
     if not dates_only(found):
         times = found["timestamp"].tolist()
-        def hours(start, end):
-            exact = (end - start).total_seconds() / 3600
-            return round(exact, 1 if exact >= 1 else 3)  # меньше часа экран показывает в минутах
+        hours = lambda start, end: round((end - start).total_seconds() / 3600, 3)  # экран пишет часы и минуты
         for n in range(1, len(steps)):
             steps[n]["hours"] = hours(times[n - 1], times[n])
         steps[-1]["loop_hours"] = hours(times[0], times[-1])

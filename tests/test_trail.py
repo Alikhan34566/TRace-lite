@@ -61,13 +61,13 @@ class DemoTrailTest(unittest.TestCase):
         ring = ["ACC16545", "ACC30496", "ACC39364", "ACC72141", "ACC29257"]
         self.assertEqual([(one["step"], one["from"], one["to"]) for one in steps], [(n + 1, ring[n], ring[(n + 1) % 5]) for n in range(5)])
         self.assertEqual([one["amount_kzt"] for one in steps], [3000000, 2950600, 2878043, 2848983, 2772265])
-        self.assertEqual([one.get("hours") for one in steps], [None, 7.8, 7.1, 6.0, 8.7])
-        self.assertEqual([one.get("loop_hours") for one in steps], [None] * 4 + [29.5])
+        self.assertEqual([one.get("hours") for one in steps], [None, 7.8, 7.067, 6.017, 8.65])
+        self.assertEqual([one.get("loop_hours") for one in steps], [None] * 4 + [29.533])
 
     def test_drop_steps_for_the_caption(self):
         self.assertEqual(self.trail("ACC79130")["steps"], [
             {"step": 1, "senders": 25, "to": "ACC79130", "amount_kzt": 2618000},
-            {"step": 2, "from": "ACC79130", "receivers": 5, "amount_kzt": 2487100, "hours": 1.7}])
+            {"step": 2, "from": "ACC79130", "receivers": 5, "amount_kzt": 2487100, "hours": 1.721}])
 
     def test_no_steps_without_numbers_on_arrows(self):
         for account in [*list(self.data[2])[:60], "ACC96277"]:
@@ -118,7 +118,7 @@ class SmallTrailTest(unittest.TestCase):
         self.assertEqual(steps, {("A", "B"): 1, ("B", "C"): 2, ("C", "A"): 3, ("X", "B"): None})
 
     def test_fast_ring_keeps_its_minutes(self):
-        # С точностью до 0,1 ч пауза в две минуты превращалась в 0 и пропадала из подписи
+        # Экран пишет часы и минуты, поэтому округлять до 0,1 ч нельзя: две минуты стали бы нулём
         data = rows("1,2026-11-01 10:00:00,A,B,900000", "2,2026-11-01 10:02:00,B,C,900000", "3,2026-11-01 10:04:00,C,A,900000")
         steps = self.trail(data, "A", fake_card("ring", ["1", "2", "3"], cycle=["A", "B", "C"]))["steps"]
         self.assertEqual(([one.get("hours") for one in steps], steps[-1]["loop_hours"]), ([None, 0.033, 0.033], 0.067))

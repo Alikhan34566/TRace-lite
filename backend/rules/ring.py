@@ -104,7 +104,7 @@ def find_rings(table, graph):
             "facts": {
                 "cycle": cycle,
                 "length": len(cycle),
-                "span_hours": None if no_time else round(span / pd.Timedelta(hours=1), 1),
+                "span_hours": None if no_time else round(span / pd.Timedelta(hours=1), 3),
                 "start_kzt": round(chain[0].kzt),
                 "end_kzt": round(chain[-1].kzt),
                 "retained_share": round(share, 3),

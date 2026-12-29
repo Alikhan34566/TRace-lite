@@ -49,8 +49,12 @@ ORDINALS = ("перв|бірінш", "втор|екінш", "трет|үшінш
             "восьм|сегізінш", "девят|тоғызынш", "десят|онынш")
 ORDINAL_STEPS = re.compile("|".join(rf"(?P<n{n}>\b(?:{form})\w*\s+(?=шаг|қадам))" for n, form in enumerate(ORDINALS, 1)))
 
-# Чего в фактах не бывает: числа там в часах, днях, штуках, процентах и тенге
-OTHER_UNITS = re.compile(r"доллар|рубл|\bевро\b|\b(?:usd|eur|rub)\b|[$€₽£]|\d\s*-?\s*(?:мин(?:ут|\b)|сек(?:унд|\b)|недел|месяц|мес\b|лет\b|год|сут(?:ок|к)"
+# «29 ч 32 мин», «29 сағат 32 минутта», «4 мин». Дробных часов на экране нет нигде, поэтому и от LLM их не берём
+DURATION = re.compile(r"(?<![\d.,])(?:(?P<hours>\d+)\s*(?:ч\b\.?|час\w*|сағ\w*)\s*(?:(?:и|пен|мен)\s+)?)?(?P<minutes>\d{1,3})\s*мин(?:ут\w*|\b\.?)")
+HOUR_FRACTION = re.compile(r"\d[.,]\d+\s*(?:ч\b|час|сағ)")
+
+# Чего в фактах не бывает: числа там в часах, минутах, днях, штуках, процентах и тенге
+OTHER_UNITS = re.compile(r"доллар|рубл|\bевро\b|\b(?:usd|eur|rub)\b|[$€₽£]|\d\s*-?\s*(?:сек(?:унд|\b)|недел|месяц|мес\b|лет\b|год|сут(?:ок|к)"
                          r"|апта|ай(?:да|дан|ға)?\b|жыл(?!дам)|тәулік)")
 MONTHS = ("январ|қаңтар", "феврал|ақпан", "март|наурыз", "апрел|сәуір", "ма[йя]|мамыр", "июн|маусым", "июл|шілде", "август|тамыз",
           "сентябр|қыркүйек", "октябр|қазан", "ноябр|қараша", "декабр|желтоқсан")
@@ -217,6 +221,13 @@ def problem(text, facts, lang):
     if found := SHARES.search(plain) or next((char for char in plain if unicodedata.category(char) in ("No", "Nl")), None):
         return f"unknown number {found if isinstance(found, str) else found.group()}"
     plain = WORDS[lang].sub(lambda match: str(VALUES[lang][int(match.lastgroup[1:])]), plain)
+    if HOUR_FRACTION.search(plain):
+        return "fraction of an hour"
+    times = {max(1, int(hours * 60 + 0.5)) for hours in numbers["hours"]}
+    for match in DURATION.finditer(plain):
+        if int(match["hours"] or 0) * 60 + int(match["minutes"]) not in times:
+            return f"unknown number {match['hours'] or match['minutes']}"
+    plain = DURATION.sub(" ", plain)
     if (wrong := unknown_number(plain, numbers)) is not None:
         return f"unknown number {wrong}"
     if found := OTHER_UNITS.search(plain):

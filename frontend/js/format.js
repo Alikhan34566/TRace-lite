@@ -54,11 +54,11 @@ export function wholePoints({ score, reasons }) {
   return whole;
 }
 
-/** Метка для узкой строки списка. Дробную часть отбрасываем: «29 ч», а меньше единицы пишем «<1». */
+/** Метка для узкой строки списка. Дробную часть отбрасываем: «29 ч». Меньше часа пишем в минутах, другое меньше единицы как «<1». */
 export function shortReason(reason) {
   if (!reason) return t("short/none");
   const facts = Object.entries(reason.facts).map(([name, value]) =>
-    [name, typeof value !== "number" ? value : value > 0 && value < 1 ? "<1" : Math.trunc(value)]);
+    [name, typeof value !== "number" || (value < 1 && name.endsWith("hours")) ? value : value > 0 && value < 1 ? "<1" : Math.trunc(value)]);
   return t(`short/${reason.reason_key}`, Object.fromEntries(facts));
 }
 
@@ -74,20 +74,13 @@ export function splitSteps(text, steps) {
   return parts;
 }
 
-/** Меньше часа пишем в минутах, а меньше полминуты не пишем числом: «через 0 мин» ничего не говорит. */
-function lasting(key, hours, values = {}) {
-  if (hours >= 1) return t(key, { ...values, hours });
-  const minutes = Math.round(hours * 60);
-  return minutes ? t(`${key}_minutes`, { ...values, minutes }) : null;
-}
-
 /** Подпись шага под графом. Сторона, где счетов много, приходит числом: «25 отправителей». Часов нет, если в файле только даты. */
 export function stepCaption({ step, from, to, senders, receivers, amount_kzt, hours }) {
   const side = (account, many, key) => (account ? shortName(account) : plural(key, many));
-  const when = hours === undefined ? "" : lasting(receivers ? "path/usually_after" : "path/after", hours) ?? t("path/at_once");
+  const when = hours !== undefined && t(receivers ? "path/usually_after" : "path/after", { hours });
   return [`${String.fromCharCode(0x245f + step)} ${side(from, senders, "path/senders")} → ${side(to, receivers, "path/receivers")}`, money(amount_kzt), when]
     .filter(Boolean).join(" · ");
 }
 
-export const loopCaption = ({ to, loop_hours: hours = 0 }) =>
-  lasting("path/returned", hours, { account: shortName(to) }) ?? t("path/returned_no_time", { account: shortName(to) });
+export const loopCaption = ({ to, loop_hours: hours }) =>
+  t(hours === undefined ? "path/returned_no_time" : "path/returned", { account: shortName(to), hours });

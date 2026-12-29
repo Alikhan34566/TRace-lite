@@ -42,13 +42,13 @@
   "rule_warnings": {
     "unchecked": "Колец может быть больше, чем показано: в файле слишком много переводов, похожих на цепочки. Не проверено до конца: {unchecked}. Загрузите файл за меньший период."
   },
-  "rule.transit.reason": "Транзит: {share_out_percent}% входящих ушло за {hours} ч",
+  "rule.transit.reason": "Транзит: {share_out_percent}% входящих ушло за {hours}",
   "rule.transit.no_time": "Транзит: {share_out_percent}% входящих ушло в тот же или на следующий день",
   "rule.fan.fan_in": "Веер внутрь: {senders} разных отправителей за {window_days} дней",
   "rule.fan.fan_out": "Веер наружу: {receivers} разных получателей за {window_days} дней",
-  "rule.fan.gather_scatter": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, обычно через {median_delay_hours} ч",
+  "rule.fan.gather_scatter": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, обычно через {median_delay_hours}",
   "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно",
-  "rule.ring.reason": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту за {span_hours} ч, вернулось {retained_percent}%",
+  "rule.ring.reason": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту за {span_hours}, вернулось {retained_percent}%",
   "rule.ring.no_time": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту, вернулось {retained_percent}%, точное время неизвестно",
   "rule.structuring.out": "Дробление: отправил суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸",
   "rule.structuring.in": "Дробление: получил от разных людей суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸",
@@ -181,9 +181,9 @@
     "propagation": "Передача риска"
   },
   "short": {
-    "rule.ring.reason": "кольцо · {length} сч · {span_hours} ч",
+    "rule.ring.reason": "кольцо · {length} сч · {span_hours}",
     "rule.ring.no_time": "кольцо · {length} сч",
-    "rule.transit.reason": "транзит · {share_out_percent}% · {hours} ч",
+    "rule.transit.reason": "транзит · {share_out_percent}% · {hours}",
     "rule.transit.no_time": "транзит · {share_out_percent}%",
     "rule.fan.fan_in": "веер внутрь · {senders} отпр",
     "rule.fan.fan_out": "веер наружу · {receivers} пол",
@@ -200,13 +200,13 @@
   },
   "explain": {
     "main": {
-      "rule.ring.reason": "Счёт {account} стоит {order}-м в кольце из {length} счетов: получил {received_kzt} ₸ от {received_from} (шаг {received_step}) и отправил {sent_kzt} ₸ на {sent_to} (шаг {sent_step}). Весь круг начался и закончился на счёте {start}, занял {span_hours} ч, вернулось {retained_percent}% суммы (шаги {steps}).",
+      "rule.ring.reason": "Счёт {account} стоит {order}-м в кольце из {length} счетов: получил {received_kzt} ₸ от {received_from} (шаг {received_step}) и отправил {sent_kzt} ₸ на {sent_to} (шаг {sent_step}). Весь круг начался и закончился на счёте {start}, занял {span_hours}, вернулось {retained_percent}% суммы (шаги {steps}).",
       "rule.ring.no_time": "Счёт {account} стоит {order}-м в кольце из {length} счетов: получил {received_kzt} ₸ от {received_from} (шаг {received_step}) и отправил {sent_kzt} ₸ на {sent_to} (шаг {sent_step}). Весь круг начался и закончился на счёте {start}, точное время неизвестно, вернулось {retained_percent}% суммы (шаги {steps}).",
-      "rule.transit.reason": "На счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders}. {share_out_percent}% этих денег ушло дальше за {hours} ч.",
+      "rule.transit.reason": "На счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders}. {share_out_percent}% этих денег ушло дальше за {hours}.",
       "rule.transit.no_time": "На счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders}. {share_out_percent}% этих денег ушло дальше в тот же или на следующий день.",
       "rule.fan.fan_in": "За {window_days} дней на счёт {account} пришло {amount_in_kzt} ₸ от многих людей, отправителей: {senders}.",
       "rule.fan.fan_out": "За {window_days} дней счёт {account} отправил {amount_out_kzt} ₸ многим людям, получателей: {receivers}.",
-      "rule.fan.gather_scatter": "За {window_days} дней на счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders} (шаг ①). {passed_percent}% этих денег ушло дальше, обычно через {median_delay_hours} ч, получателей: {receivers} (шаг ②).",
+      "rule.fan.gather_scatter": "За {window_days} дней на счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders} (шаг ①). {passed_percent}% этих денег ушло дальше, обычно через {median_delay_hours}, получателей: {receivers} (шаг ②).",
       "rule.fan.gather_scatter_no_time": "За {window_days} дней на счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders} (шаг ①). {passed_percent}% этих денег ушло дальше, получателей: {receivers} (шаг ②), точное время неизвестно.",
       "rule.structuring.out": "Счёт {account} отправил несколько сумм чуть ниже порога {threshold_kzt} ₸: от {smallest_kzt} до {largest_kzt} ₸, переводов: {count}, дней: {days}. Вместе это {total_kzt} ₸.",
       "rule.structuring.in": "Счёт {account} получил от разных людей несколько сумм чуть ниже порога {threshold_kzt} ₸: от {smallest_kzt} до {largest_kzt} ₸, переводов: {count}, дней: {days}. Вместе это {total_kzt} ₸.",
@@ -216,7 +216,7 @@
       "rule.spike.reason": "За неделю с {week_date} через счёт {account} прошло {turnover_kzt} ₸. Обычно за неделю проходит {baseline_kzt} ₸, рост ×{ratio}."
     },
     "ring_start": {
-      "rule.ring.reason": "Счёт {account} начал круг: отправил {sent_kzt} ₸ на {sent_to}. За {span_hours} ч деньги прошли {length} счетов (шаги {steps}), и к нему вернулось {received_kzt} ₸, это {retained_percent}% суммы.",
+      "rule.ring.reason": "Счёт {account} начал круг: отправил {sent_kzt} ₸ на {sent_to}. За {span_hours} деньги прошли {length} счетов (шаги {steps}), и к нему вернулось {received_kzt} ₸, это {retained_percent}% суммы.",
       "rule.ring.no_time": "Счёт {account} начал круг: отправил {sent_kzt} ₸ на {sent_to}. Деньги прошли {length} счетов (шаги {steps}), и к нему вернулось {received_kzt} ₸, это {retained_percent}% суммы. Точное время неизвестно."
     },
     "only_to": "Все эти деньги ушли на счёт {to}.",
@@ -225,7 +225,7 @@
       "second": "Ещё один признак: {text}."
     },
     "also": {
-      "rule.transit.reason": "{share_out_percent}% входящих денег ушло дальше за {hours} ч",
+      "rule.transit.reason": "{share_out_percent}% входящих денег ушло дальше за {hours}",
       "rule.transit.no_time": "{share_out_percent}% входящих денег ушло дальше в тот же или на следующий день",
       "rule.fan.fan_in": "за {window_days} дней деньги прислали многие люди (отправителей: {senders})",
       "rule.fan.fan_out": "за {window_days} дней деньги ушли многим людям (получателей: {receivers})",
@@ -251,6 +251,10 @@
     "clean": "Подозрительных признаков у счёта {account} не найдено. На графе показаны счета, с которыми у него было больше всего денег.",
     "linked": "Своих подозрительных признаков у счёта {account} нет. Но {share_percent}% входящих денег пришло от счёта {source} с оценкой {source_score}. Стоит посмотреть, за что пришли эти деньги и куда они ушли."
   },
+  "units": {
+    "hour": "ч",
+    "minute": "мин"
+  },
   "path": {
     "show": "Показать путь",
     "pause": "Пауза",
@@ -258,13 +262,9 @@
     "again": "Повторить",
     "senders": "отправитель|отправителя|отправителей",
     "receivers": "получатель|получателя|получателей",
-    "after": "через {hours} ч",
-    "after_minutes": "через {minutes} мин",
-    "usually_after": "обычно через {hours} ч",
-    "usually_after_minutes": "обычно через {minutes} мин",
-    "at_once": "сразу",
-    "returned": "деньги вернулись к {account} за {hours} ч",
-    "returned_minutes": "деньги вернулись к {account} за {minutes} мин",
+    "after": "через {hours}",
+    "usually_after": "обычно через {hours}",
+    "returned": "деньги вернулись к {account} за {hours}",
     "returned_no_time": "деньги вернулись к {account}"
   }
 }

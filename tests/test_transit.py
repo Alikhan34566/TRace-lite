@@ -38,7 +38,7 @@ class TransitMathTest(unittest.TestCase):
         self.assertEqual(found, [{
             "account": "X", "rule": "transit", "points": 29.2, "max_points": 30, "strength": 0.975,
             "reason_key": "rule.transit.reason",
-            "facts": {"share_out": 0.95, "share_out_percent": 95, "hours": 2.6, "amount_in_kzt": 300_000, "senders": 3},
+            "facts": {"share_out": 0.95, "share_out_percent": 95, "hours": 2.596, "amount_in_kzt": 300_000, "senders": 3},
             "tx_ids": ["T1", "T2", "T3", "T4", "T5"],
         }])
         json.dumps(found)

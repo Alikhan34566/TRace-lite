@@ -6,7 +6,7 @@ async page => {
   const open = async a => { await page.fill("#command-input", a); await page.keyboard.press("Enter"); };
   const wait = ms => page.waitForTimeout(ms), cy = f => page.evaluate(`(() => { const cy = document.getElementById("graph")._cyreg.cy; return ${f}; })()`);
   // Ответ LLM подменяем: настоящих запросов здесь нет
-  const LLM = { text: "Деньги прошли по кругу из 5 счетов за 29,5 ч (шаги ①②③④⑤). Похоже на кольцо, требует проверки <img src=x>.", steps_used: [1, 2, 3, 4, 5], source: "gemini" };
+  const LLM = { text: "Деньги прошли по кругу из 5 счетов за 29 ч 32 мин (шаги ①②③④⑤). Похоже на кольцо, требует проверки <img src=x>.", steps_used: [1, 2, 3, 4, 5], source: "gemini" };
   let reply = null, delay = () => 0;
   await page.route("**/explain?*", async r => { const url = r.request().url(), mine = reply; asked.push(url); await new Promise(d => setTimeout(d, delay(url))); mine ? await r.fulfill(mine) : await r.continue(); });
   const say = answer => { reply = { status: 200, contentType: "application/json", body: JSON.stringify(answer) }; };

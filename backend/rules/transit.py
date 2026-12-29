@@ -65,7 +65,7 @@ def find_transit(table):
         results.append(make_result(account, "transit", float(strength[best]), {
             "share_out": round(float(share[best]), 3),
             "share_out_percent": round(float(share[best]) * 100),
-            "hours": None if no_time else round(float(hours[best]), 1),
+            "hours": None if no_time else round(float(hours[best]), 3),
             "amount_in_kzt": round(float(amount[best])),
             "senders": incoming["from_account"].iloc[start:end].nunique(),
         }, evidence(incoming.iloc[np.unique(i[inside])], sent.iloc[np.unique(j[inside])]),

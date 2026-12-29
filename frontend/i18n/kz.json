@@ -42,13 +42,13 @@
   "rule_warnings": {
     "unchecked": "Тұйық тізбектер көрсетілгеннен көп болуы мүмкін: файлда тізбекке ұқсас аударымдар тым көп. Соңына дейін тексерілмегені: {unchecked}. Қысқарақ кезеңнің файлын жүктеңіз."
   },
-  "rule.transit.reason": "Транзит: түскен ақшаның {share_out_percent}% {hours} сағатта кетті",
+  "rule.transit.reason": "Транзит: түскен ақшаның {share_out_percent}% {hours}та кетті",
   "rule.transit.no_time": "Транзит: түскен ақшаның {share_out_percent}% сол күні немесе келесі күні кетті",
   "rule.fan.fan_in": "Кіріс желпуіші: {window_days} күнде {senders} түрлі жіберуші",
   "rule.fan.fan_out": "Шығыс желпуіші: {window_days} күнде {receivers} түрлі алушы",
-  "rule.fan.gather_scatter": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, әдетте {median_delay_hours} сағаттан кейін",
+  "rule.fan.gather_scatter": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, әдетте {median_delay_hours}тан кейін",
   "rule.fan.gather_scatter_no_time": "Жинап-тарату: {senders} жіберушіден жинап, {receivers} алушыға таратты, нақты уақыты белгісіз",
-  "rule.ring.reason": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), {span_hours} сағатта бірінші шотқа қайта оралды, {retained_percent}% қайтты",
+  "rule.ring.reason": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), {span_hours}та бірінші шотқа қайта оралды, {retained_percent}% қайтты",
   "rule.ring.no_time": "Тұйық тізбек: ақша шеңбер бойымен өтіп (тізбектегі шот саны: {length}), бірінші шотқа қайта оралды, {retained_percent}% қайтты, нақты уақыты белгісіз",
   "rule.structuring.out": "Бөлшектеу: шектен сәл төмен сомалар жіберді (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸",
   "rule.structuring.in": "Бөлшектеу: әртүрлі адамдардан шектен сәл төмен сомалар алды (аударым саны: {count}), әрқайсысы {range_thousand} мың ₸, күн саны: {days}, барлығы {total_million} млн ₸. Файлдағы эпизод саны: {episodes}, жалпы {episodes_million} млн ₸",
@@ -181,9 +181,9 @@
     "propagation": "Тәуекелдің берілуі"
   },
   "short": {
-    "rule.ring.reason": "тізбек · {length} шот · {span_hours} сағ",
+    "rule.ring.reason": "тізбек · {length} шот · {span_hours}",
     "rule.ring.no_time": "тізбек · {length} шот",
-    "rule.transit.reason": "транзит · {share_out_percent}% · {hours} сағ",
+    "rule.transit.reason": "транзит · {share_out_percent}% · {hours}",
     "rule.transit.no_time": "транзит · {share_out_percent}%",
     "rule.fan.fan_in": "кіріс желпуіші · {senders} жіб",
     "rule.fan.fan_out": "шығыс желпуіші · {receivers} алу",
@@ -200,13 +200,13 @@
   },
   "explain": {
     "main": {
-      "rule.ring.reason": "{account} шоты {length} шоттан тұратын тұйық тізбекте {order}-орында тұр: {received_from} шотынан {received_kzt} ₸ алып ({received_step} қадам), {sent_to} шотына {sent_kzt} ₸ жіберді ({sent_step} қадам). Бүкіл айналым {start} шотынан басталып, {span_hours} сағаттан кейін сол шотқа қайта оралды, соманың {retained_percent}%-ы қайтты ({steps} қадамдар).",
+      "rule.ring.reason": "{account} шоты {length} шоттан тұратын тұйық тізбекте {order}-орында тұр: {received_from} шотынан {received_kzt} ₸ алып ({received_step} қадам), {sent_to} шотына {sent_kzt} ₸ жіберді ({sent_step} қадам). Бүкіл айналым {start} шотынан басталып, {span_hours}тан кейін сол шотқа қайта оралды, соманың {retained_percent}%-ы қайтты ({steps} қадамдар).",
       "rule.ring.no_time": "{account} шоты {length} шоттан тұратын тұйық тізбекте {order}-орында тұр: {received_from} шотынан {received_kzt} ₸ алып ({received_step} қадам), {sent_to} шотына {sent_kzt} ₸ жіберді ({sent_step} қадам). Бүкіл айналым {start} шотынан басталып, сол шотқа қайта оралды, нақты уақыты белгісіз, соманың {retained_percent}%-ы қайтты ({steps} қадамдар).",
-      "rule.transit.reason": "{account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders}. Осы ақшаның {share_out_percent}%-ы {hours} сағатта әрі қарай кетті.",
+      "rule.transit.reason": "{account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders}. Осы ақшаның {share_out_percent}%-ы {hours}та әрі қарай кетті.",
       "rule.transit.no_time": "{account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders}. Осы ақшаның {share_out_percent}%-ы сол күні немесе келесі күні әрі қарай кетті.",
       "rule.fan.fan_in": "{window_days} күнде {account} шотына көп адамнан {amount_in_kzt} ₸ түсті, жіберуші саны: {senders}.",
       "rule.fan.fan_out": "{window_days} күнде {account} шотынан көп адамға {amount_out_kzt} ₸ жіберілді, алушы саны: {receivers}.",
-      "rule.fan.gather_scatter": "{window_days} күнде {account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders} (① қадам). Осы ақшаның {passed_percent}%-ы әдетте {median_delay_hours} сағаттан кейін әрі қарай кетті, алушы саны: {receivers} (② қадам).",
+      "rule.fan.gather_scatter": "{window_days} күнде {account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders} (① қадам). Осы ақшаның {passed_percent}%-ы әдетте {median_delay_hours}тан кейін әрі қарай кетті, алушы саны: {receivers} (② қадам).",
       "rule.fan.gather_scatter_no_time": "{window_days} күнде {account} шотына {amount_in_kzt} ₸ түсті, жіберуші саны: {senders} (① қадам). Осы ақшаның {passed_percent}%-ы әрі қарай кетті, алушы саны: {receivers} (② қадам), нақты уақыты белгісіз.",
       "rule.structuring.out": "{account} шоты {threshold_kzt} ₸ шегінен сәл төмен бірнеше сома жіберді: {smallest_kzt} ₸ пен {largest_kzt} ₸ аралығында, аударым саны: {count}, күн саны: {days}. Барлығы {total_kzt} ₸.",
       "rule.structuring.in": "{account} шоты әртүрлі адамдардан {threshold_kzt} ₸ шегінен сәл төмен бірнеше сома алды: {smallest_kzt} ₸ пен {largest_kzt} ₸ аралығында, аударым саны: {count}, күн саны: {days}. Барлығы {total_kzt} ₸.",
@@ -216,7 +216,7 @@
       "rule.spike.reason": "{week_date} басталған аптада {account} шоты арқылы {turnover_kzt} ₸ өтті. Әдетте аптасына {baseline_kzt} ₸ өтеді, өсім ×{ratio}."
     },
     "ring_start": {
-      "rule.ring.reason": "{account} шоты айналымды бастады: {sent_to} шотына {sent_kzt} ₸ жіберді. Ақша {span_hours} сағатта {length} шоттан өтіп ({steps} қадамдар), оған {received_kzt} ₸ болып қайтты, бұл соманың {retained_percent}%-ы.",
+      "rule.ring.reason": "{account} шоты айналымды бастады: {sent_to} шотына {sent_kzt} ₸ жіберді. Ақша {span_hours}та {length} шоттан өтіп ({steps} қадамдар), оған {received_kzt} ₸ болып қайтты, бұл соманың {retained_percent}%-ы.",
       "rule.ring.no_time": "{account} шоты айналымды бастады: {sent_to} шотына {sent_kzt} ₸ жіберді. Ақша {length} шоттан өтіп ({steps} қадамдар), оған {received_kzt} ₸ болып қайтты, бұл соманың {retained_percent}%-ы. Нақты уақыты белгісіз."
     },
     "only_to": "Осы ақшаның бәрі {to} шотына кетті.",
@@ -225,7 +225,7 @@
       "second": "Тағы бір белгі: {text}."
     },
     "also": {
-      "rule.transit.reason": "түскен ақшаның {share_out_percent}%-ы {hours} сағатта әрі қарай кетті",
+      "rule.transit.reason": "түскен ақшаның {share_out_percent}%-ы {hours}та әрі қарай кетті",
       "rule.transit.no_time": "түскен ақшаның {share_out_percent}%-ы сол күні немесе келесі күні әрі қарай кетті",
       "rule.fan.fan_in": "{window_days} күнде ақшаны көп адам жіберді (жіберуші саны: {senders})",
       "rule.fan.fan_out": "{window_days} күнде ақша көп адамға кетті (алушы саны: {receivers})",
@@ -251,6 +251,10 @@
     "clean": "{account} шотында күдікті белгілер табылмады. Графта ол ең көп ақша алмасқан шоттар көрсетілген.",
     "linked": "{account} шотының өзінде күдікті белгілер жоқ. Бірақ түскен ақшаның {share_percent}%-ы тәуекел бағасы {source_score} болатын {source} шотынан келді. Бұл ақша не үшін түскенін және қайда кеткенін қараған жөн."
   },
+  "units": {
+    "hour": "сағат",
+    "minute": "минут"
+  },
   "path": {
     "show": "Жолды көрсету",
     "pause": "Кідірту",
@@ -258,13 +262,9 @@
     "again": "Қайталау",
     "senders": "жіберуші",
     "receivers": "алушы",
-    "after": "{hours} сағаттан кейін",
-    "after_minutes": "{minutes} минуттан кейін",
-    "usually_after": "әдетте {hours} сағаттан кейін",
-    "usually_after_minutes": "әдетте {minutes} минуттан кейін",
-    "at_once": "бірден",
-    "returned": "ақша {hours} сағатта {account} шотына қайтты",
-    "returned_minutes": "ақша {minutes} минутта {account} шотына қайтты",
+    "after": "{hours}тан кейін",
+    "usually_after": "әдетте {hours}тан кейін",
+    "returned": "ақша {hours}та {account} шотына қайтты",
     "returned_no_time": "ақша {account} шотына қайтты"
   }
 }

@@ -121,7 +121,7 @@ def find_fan(table):
             "window_days": FAN_WINDOW_DAYS,
             "senders": came["from_account"].nunique(),
             "receivers": left["to_account"].nunique(),
-            "median_delay_hours": None if delay is None or no_time else round(delay, 1),
+            "median_delay_hours": None if delay is None or no_time else round(delay, 3),
             "amount_in_kzt": round(float(came["amount_kzt"].sum())),
             "amount_out_kzt": round(float(left["amount_kzt"].sum())),
         }, evidence(*proof), "gather_scatter_no_time" if kind == "gather_scatter" and no_time else kind))

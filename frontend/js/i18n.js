@@ -26,12 +26,19 @@ export async function setLang(next) {
 /** Части ключа разделяет «/», потому что в самих ключах есть точки: «rule.ring.reason». */
 const find = (key) => key.split("/").reduce((node, part) => node?.[part], texts);
 
+/** Время без дробей: 29.533 → «29 ч 32 мин», 6 → «6 ч». Меньше минуты пишем как минуту. То же делает duration в backend/explain.py. */
+function duration(hours) {
+  const all = Math.max(1, Math.round(hours * 60)), parts = [[Math.floor(all / 60), "units/hour"], [all % 60, "units/minute"]];
+  return parts.filter(([count]) => count).map(([count, unit]) => `${count}\u00a0${t(unit)}`).join("\u00a0");
+}
+
 export function t(key, values = {}) {
   const text = find(key);
   if (typeof text !== "string") return key;
   return text.replace(/\{(\w+)\}/g, (_, name) => {
     const value = values[name];
-    return typeof value === "number" ? number(value) : Array.isArray(value) ? value.join(", ") : value ?? "?";
+    if (typeof value === "number") return name.endsWith("hours") ? duration(value) : number(value);
+    return Array.isArray(value) ? value.join(", ") : value ?? "?";
   });
 }
 

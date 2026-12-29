@@ -29,10 +29,10 @@ test("порог двигает границу красного", () => {
 });
 
 test("причина: название отдельно от факта", () => {
-  const ring = { rule: "ring", reason_key: "rule.ring.reason", facts: { length: 5, span_hours: 29.5, retained_percent: 92 } };
+  const ring = { rule: "ring", reason_key: "rule.ring.reason", facts: { length: 5, span_hours: 29.533, retained_percent: 92 } };
   const { name, fact } = reasonParts(ring);
   assert.equal(name, "Кольцо");
-  assert.match(fact, /^Деньги прошли по кругу .*за 29,5 ч, вернулось 92%$/);
+  assert.match(plain(fact), /^Деньги прошли по кругу .*за 29 ч 32 мин, вернулось 92%$/);
   const bonus = reasonParts({ rule: "bonus", reason_key: "rule.bonus.reason", facts: { groups: ["movement", "structure"] } });
   assert.match(bonus.fact, /движение денег, структура переводов/);
   assert.equal(reasonParts(null), null);
@@ -80,9 +80,9 @@ test("оценка упёрлась в предел: баллы не подго�
 
 test("короткая метка", () => {
   const short = (reason_key, facts) => shortReason({ reason_key, facts });
-  assert.equal(short("rule.ring.reason", { length: 5, span_hours: 29.5 }), "кольцо · 5 сч · 29 ч");
-  assert.equal(short("rule.transit.reason", { share_out_percent: 95, hours: 2.1 }), "транзит · 95% · 2 ч");
-  assert.equal(short("rule.transit.reason", { share_out_percent: 95, hours: 0.4 }), "транзит · 95% · <1 ч");
+  assert.equal(plain(short("rule.ring.reason", { length: 5, span_hours: 29.533 })), "кольцо · 5 сч · 29 ч");
+  assert.equal(plain(short("rule.transit.reason", { share_out_percent: 95, hours: 2.1 })), "транзит · 95% · 2 ч");
+  assert.equal(plain(short("rule.transit.reason", { share_out_percent: 95, hours: 0.4 })), "транзит · 95% · 24 мин");
   assert.equal(short("rule.structuring.out", { count: 9 }), "дробление · 9 опер");
   assert.equal(short("rule.spike.reason", { ratio: 6.4 }), "рост ×6");
   assert.equal(short("rule.account_age.new", {}), "новый счёт");
@@ -95,20 +95,23 @@ test("короткая метка", () => {
 
 test("подписи шагов для «Показать путь»", () => {
   const ring = { step: 2, from: "ACC30496", to: "ACC39364", amount_kzt: 2950600, hours: 7.8 };
-  const collect = { step: 1, senders: 25, to: "ACC79130", amount_kzt: 2618000 }, last = { step: 5, from: "ACC29257", to: "ACC16545", amount_kzt: 1, loop_hours: 29.5 };
+  const collect = { step: 1, senders: 25, to: "ACC79130", amount_kzt: 2618000 }, last = { step: 5, from: "ACC29257", to: "ACC16545", amount_kzt: 1, loop_hours: 29.533 };
   const handOut = { step: 2, from: "ACC79130", receivers: 5, amount_kzt: 2487100, hours: 1.7 };
   const all = () => [stepCaption(ring), stepCaption(collect), stepCaption(handOut), loopCaption(last)].map(plain);
-  assert.deepEqual(all(), ["② ACC30496 → ACC39364 · 2 950 600 ₸ · через 7,8 ч", "① 25 отправителей → ACC79130 · 2 618 000 ₸",
-    "② ACC79130 → 5 получателей · 2 487 100 ₸ · обычно через 1,7 ч", "деньги вернулись к ACC16545 за 29,5 ч"]);
+  assert.deepEqual(all(), ["② ACC30496 → ACC39364 · 2 950 600 ₸ · через 7 ч 48 мин", "① 25 отправителей → ACC79130 · 2 618 000 ₸",
+    "② ACC79130 → 5 получателей · 2 487 100 ₸ · обычно через 1 ч 42 мин", "деньги вернулись к ACC16545 за 29 ч 32 мин"]);
   assert.equal(plain(stepCaption({ ...ring, hours: undefined })), "② ACC30496 → ACC39364 · 2 950 600 ₸");
   assert.equal(loopCaption({ ...last, loop_hours: undefined }), "деньги вернулись к ACC16545");
   assert.match(stepCaption({ ...ring, from: "KZ86125KZT5004100100-KZ86125KZT500410010" }), /^② KZ86125K…0010 → /);
-  assert.match(stepCaption({ ...ring, hours: 0.033 }), / · через 2 мин$/);
-  assert.match(stepCaption({ ...handOut, hours: 0.5 }), / · обычно через 30 мин$/);
-  assert.match(stepCaption({ ...ring, hours: 0 }), / · сразу$/);
-  assert.equal(loopCaption({ ...last, loop_hours: 0.067 }), "деньги вернулись к ACC16545 за 4 мин");
+  assert.match(plain(stepCaption({ ...ring, hours: 0.033 })), / · через 2 мин$/);
+  assert.match(plain(stepCaption({ ...handOut, hours: 6 })), / · обычно через 6 ч$/); // ровное время остаётся в часах
+  assert.match(plain(stepCaption({ ...ring, hours: 0.999 })), / · через 1 ч$/); // не «0 ч 60 мин»
+  assert.match(plain(stepCaption({ ...ring, hours: 0 })), / · через 1 мин$/); // меньше минуты
+  assert.equal(plain(loopCaption({ ...last, loop_hours: 0.067 })), "деньги вернулись к ACC16545 за 4 мин");
   useTexts(texts("kz"));
-  assert.match(stepCaption({ ...ring, hours: 0.033 }), / · 2 минуттан кейін$/);
+  assert.match(plain(stepCaption({ ...ring, hours: 0.033 })), / · 2 минуттан кейін$/);
+  assert.match(plain(stepCaption(ring)), / · 7 сағат 48 минуттан кейін$/);
+  assert.match(plain(stepCaption({ ...ring, hours: 6 })), / · 6 сағаттан кейін$/);
   assert.ok(all().every((text) => !/[{}]|undefined|path\//.test(text)), all().join("\n"));
   useTexts(texts("ru"));
 });

@@ -170,8 +170,10 @@ class TemplateTest(unittest.TestCase):
 
     def test_ring_template_names_steps_and_the_first_account(self):
         for lang in ("ru", "kz"):
-            for part in ("①②③④⑤", "ACC16545", "29,5", "92%"):
+            for part in ("①②③④⑤", "ACC16545", "92%"):
                 self.assertIn(part, self.text("ACC72141", lang))
+        self.assertIn("занял 29 ч 32 мин", self.text("ACC72141").replace("\u00a0", " "))
+        self.assertIn("29 сағат 32 минуттан кейін", self.text("ACC72141", "kz").replace("\u00a0", " "))
 
     def test_each_account_of_one_ring_has_its_own_story(self):
         for lang in ("ru", "kz"):
@@ -201,6 +203,15 @@ class TemplateTest(unittest.TestCase):
 
     def test_structuring_names_the_only_receiver(self):
         self.assertIn("ACC23087", self.text("ACC28017"))
+
+    def test_time_is_never_a_fraction_of_an_hour(self):
+        for hours, ru, kz in ((29.533, "29 ч 32 мин", "29 сағат 32 минутта"), (6.0, "6 ч", "6 сағатта"), (0.067, "4 мин", "4 минутта"), (0.0, "1 мин", "1 минутта"), (1.999, "2 ч", "2 сағатта")):
+            facts = facts_with("transit", "reason", share_out_percent=90.0, hours=hours, amount_in_kzt=900000, senders=3)
+            self.assertIn(f"за {ru}.", template(facts, "ru").replace("\u00a0", " "))
+            self.assertIn(f"-ы {kz} әрі", template(facts, "kz").replace("\u00a0", " "))
+        for facts in self.every_facts():
+            for lang in ("ru", "kz"):
+                self.assertIsNone(re.search(r"\d,\d+\s*(?:ч|сағ)", template(facts, lang)))
 
     def test_file_without_time_has_no_hours(self):
         data = rows(*(f"{n},2026-11-0{n + 1},ACC1000{n},ACC1000{(n + 1) % 3},900000," for n in range(3)))
@@ -232,6 +243,11 @@ class PromptTest(unittest.TestCase):
             reasons = json.loads(user["content"].partition("\n")[2])["reasons"]
             self.assertEqual(reasons[0]["name"], scheme)
             self.assertNotIn("rule.", user["content"])
+
+    def test_llm_gets_time_as_it_must_be_written(self):
+        for lang, time in (("ru", "29 ч 32 мин"), ("kz", "29 сағат 32 минут")):
+            data = json.loads(prompt(build_facts(self.demo, "ACC72141", lang), lang)[1]["content"].partition("\n")[2])
+            self.assertEqual(data["reasons"][0]["span_hours"], time)
 
     def test_extra_points_are_not_shown_as_schemes(self):
         for lang in ("ru", "kz"):  # LLM писала «похоже на кольцо и передачу риска»
@@ -312,20 +328,20 @@ class CheckTest(unittest.TestCase):
         self.accepted("Похоже на договор и повтор", "Счета A и B связаны", "Это в кольце и у них")
 
     def test_units_that_facts_do_not_have(self):
-        self.rejected("unknown unit", "Прошло 5 минут", "Прошло 5 недель", "Прошло 5 суток", "Прошло 6 месяцев", "Прошло 5 лет", "Прошло пять минут",
+        self.rejected("unknown unit", "Прошло 5 недель", "Прошло 5 суток", "Прошло 6 месяцев", "Прошло 5 лет",
                       "Ушло 3 млн долларов", "Ушло 3 000 000 рублей", "Ушло 5 $", "Ушло $5", "Ушло 3 млн евро")
-        self.rejected("unknown unit", "Ақша 5 минут өтті", "Ақша 5 аптада өтті", "Ақша 5 айда өтті", "Ақша 5 жылда өтті", check=self.kz)
+        self.rejected("unknown unit", "Ақша 5 аптада өтті", "Ақша 5 айда өтті", "Ақша 5 жылда өтті", check=self.kz)
 
     def test_real_numbers_are_accepted_in_any_form(self):
         self.accepted("Вернулось 92%", "Вернулось 92,4%", "Вернулось 92.4 %", "Дальше ушло 94 процента",
                       "Прошло 3 000 000 ₸", "Прошло 3\u00a0000\u00a0000 ₸", "Прошло 3,000,000 ₸", "Прошло 3 млн ₸", "Вернулось 2,8 млн ₸",
-                      "Вернулось 2,77 млн тенге", "Вернулось 2 772 тыс. ₸", "Вернулось 2 770 000 ₸", "Круг занял 29,5 ч", "Круг занял 30 ч",
+                      "Вернулось 2,77 млн тенге", "Вернулось 2 772 тыс. ₸", "Вернулось 2 770 000 ₸", "Круг занял 29 ч 32 мин", "Круг занял 29 часов 32 минуты", "Круг занял 29 часов и 32 минуты", "Круг занял 30 ч",
                       "Деньги прошли пять счетов", "Деньги прошли по 5 счетам", "Суммы от 2,8 до 3 млн ₸", "Суммы 2,8–3 млн ₸")
         self.accepted("Ақша бес шоттан өтті", "Соманың 92%-ы қайтты", "Айналым 3 млн теңге болды", "Шот үшін бұл көп", check=self.kz)
 
     def test_invented_numbers_are_rejected(self):
         self.rejected("unknown number", "Вернулось 95%", "Вернулось 5%", "Ушло 29,5%", "Вернулось 3 млн 500 тыс. ₸", "Прошло 41 ч",
-                      "Прошло 29,9 ч", "Деньги прошли двенадцать счетов", "Ушла половина суммы", "Сумма выросла вдвое", "Ушло девяносто процентов",
+                      "Круг занял 29 ч 40 мин", "Круг занял 32 мин", "Прошло 5 минут", "Деньги прошли двенадцать счетов", "Ушла половина суммы", "Сумма выросла вдвое", "Ушло девяносто процентов",
                       "Это было 01.01.2020", "Это было в 2020 году", "Прошло 5 ₸", "Прошло 5 тенге", "Прошло 5 KZT", "Ушло 5 000 ₸", "Ушло ½ суммы", "Сумма 5 млн ₸")
         self.rejected("unknown number", "Ақша он екі шоттан өтті", "Ақшаның жартысы кетті", "Шотқа 5 теңге түсті", "Ақшаның 95%-ы кетті", check=self.kz)
         self.assertEqual(self.ru("Вернулось 95%"), "unknown number 95")
@@ -367,7 +383,7 @@ class CheckTest(unittest.TestCase):
     def test_length(self):
         for text in ("", "   ", "Похоже на кольцо.", "Похоже на кольцо. " * 9, "Похоже на кольцо" + " и кольцо" * 300 + ". Стоит проверить."):
             self.assertEqual(problem(clean(text), self.ring, "ru"), "length")
-        self.assertEqual(problem("Вернулось 2,8 млн. ₸ за 29,5 ч", self.ring, "ru"), "length")  # точка в «млн.» не конец предложения
+        self.assertEqual(problem("Вернулось 2,8 млн. ₸ за 30 ч", self.ring, "ru"), "length")  # точка в «млн.» не конец предложения
         self.assertIsNone(problem("Похоже на кольцо. " * 7 + "Стоит проверить ACC72141.", self.ring, "ru"))
 
     def test_wrong_language(self):
@@ -396,8 +412,9 @@ class CheckTest(unittest.TestCase):
         self.assertNotIn("\u202f", clean(people))  # без обычных пробелов строка рвалась посреди номера счёта
         end = ("За 29,5 часа 5 счетов участвовали в движении денег, при этом 92,4% денег вернулось назад. Путь денег начался со счёта ACC16545 "
                "и через счета ACC30496, ACC39364 и ACC72141 завершился на счёте ACC29257 ①②③④⑤. Полученная цепочка операций похожа на кольцо.")
-        self.assertEqual(problem(clean(end), self.ring, "ru"), "wrong ring end")
-        nobody = ("С участием 5 счетов за 29,5 часа деньги прошли полный круг, при этом 92,4% средств вернулось обратно. Деньги прошли путь от счёта "
+        self.assertEqual(problem(clean(end), self.ring, "ru"), "fraction of an hour")
+        self.assertEqual(problem(clean(end.replace("29,5 часа", "29 ч 32 мин")), self.ring, "ru"), "wrong ring end")
+        nobody = ("С участием 5 счетов за 30 часов деньги прошли полный круг, при этом 92,4% средств вернулось обратно. Деньги прошли путь от счёта "
                   "ACC16545 до счёта ACC16545 через промежуточные счета ①②③④⑤. Такая схема похожа на кольцо.")
         self.assertEqual(problem(clean(nobody), build_facts(self.demo, "ACC39364", "ru"), "ru"), "account not mentioned")
 
@@ -413,9 +430,11 @@ class CheckTest(unittest.TestCase):
         self.accepted("Похоже на сбор и быструю раздачу", facts=self.drop)
 
     def test_hours_people_and_days_are_not_mixed(self):
-        self.accepted("Круг занял 29,5 часов", "Деньги пришли от 3 отправителей", "Деньги прошли за 6 часов")
+        self.rejected("fraction of an hour", "Круг занял 29,5 часов", "Круг занял 29,5 ч")
+        self.rejected("fraction of an hour", "Ақша 29,5 сағатта өтті", check=self.kz)
+        self.accepted("Деньги пришли от 3 отправителей", "Деньги прошли за 6 часов")
         self.rejected("unknown number", "Прошло 5 часов", "Участвовали 6 человек", "Деньги прошли 7 счетов", "Прошло 5 дней", "Участвовали 30 счетов")
-        self.accepted("Ақша 29,5 сағатта өтті", "Ақша 5 шоттан өтті", check=self.kz)
+        self.accepted("Ақша 29 сағат 32 минутта өтті", "Ақша 5 шоттан өтті", check=self.kz)
         self.rejected("unknown number", "Ақша 5 сағатта өтті", "Ақша 7 шоттан өтті", check=self.kz)
 
     def test_fractions_use_a_comma(self):
@@ -434,7 +453,7 @@ class CheckTest(unittest.TestCase):
 
 class ExplainTest(unittest.TestCase):
     """Кто объясняет и когда ответ берётся из кэша. LLM подменена."""
-    GOOD = "Деньги прошли по кругу из 5 счетов за 29,5 ч (шаги ①–⑤). Счёт ACC72141 похож на звено кольца, требует проверки."
+    GOOD = "Деньги прошли по кругу из 5 счетов за 29 ч 32 мин (шаги ①–⑤). Счёт ACC72141 похож на звено кольца, требует проверки."
     GOOD_KZ = "Ақша 5 шоттан өтті (①②③④⑤ қадамдар). ACC72141 шоты тұйық тізбекке ұқсайды, тексеруді қажет етеді."
 
     @classmethod
@@ -480,7 +499,7 @@ class ExplainTest(unittest.TestCase):
                 self.assertEqual(answer["steps_used"], [1, 2, 3, 4, 5])
 
     def test_bad_answer_gives_the_template_at_once(self):
-        for bad, why in ((self.GOOD.replace("29,5", "95"), "unknown number 95"), (self.GOOD.replace("Деньги", "Мошенники и деньги"), "forbidden word мошен"),
+        for bad, why in ((self.GOOD.replace("29 ч 32", "95 ч 32"), "unknown number 95"), (self.GOOD.replace("Деньги", "Мошенники и деньги"), "forbidden word мошен"),
                          (self.GOOD.replace("①–⑤", "⑥"), "unknown step 6")):
             with self.subTest(why):
                 self.setUp()
