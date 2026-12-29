@@ -1,6 +1,7 @@
 """Запуск из корня проекта: python -m unittest tests.test_trail"""
 import json
 import unittest
+from unittest import mock
 from collections import Counter
 from pathlib import Path
 
@@ -159,6 +160,7 @@ class EvidenceTest(unittest.TestCase):
         json.dumps(found)
         for one in found:
             self.assertEqual(len(one["tx_ids"]), len(set(one["tx_ids"])))
+            self.assertEqual([transfer["tx_id"] for transfer in one["transfers"]], one["tx_ids"])
             self.assertTrue(self.by_id.loc[one["tx_ids"], "timestamp"].is_monotonic_increasing)
         return found
 
@@ -186,7 +188,17 @@ class EvidenceTest(unittest.TestCase):
     def test_order_repeats_and_strange_numbers(self):
         table, *_ = load_csv(rows("late,2026-11-03 10:00:00,A,B,10", "early,2026-11-01 10:00:00,A,B,10"))
         reasons = fake_card("spike", ["late", "early", "late", "nothing"])["reasons"]
-        self.assertEqual(find_evidence(table, reasons, "A"), [{"rule": "spike", "tx_ids": ["early", "late"]}])
+        found, = find_evidence(table, reasons, "A")
+        self.assertEqual((found["rule"], found["tx_ids"], [one["tx_id"] for one in found["transfers"]]), ("spike", ["early", "late"], ["early", "late"]))
+
+    def test_big_steps_come_whole(self):
+        # Граф показывает до 200 переводов на стрелку, а «Основание» все; предел только от огромных ответов
+        table, *_ = load_csv(rows(*(f"T{n},2026-11-01 10:{n // 60:02}:{n % 60:02},A,B,10" for n in range(300))))
+        reasons = fake_card("spike", list(table["tx_id"]))["reasons"]
+        self.assertEqual(len(find_evidence(table, reasons, "A")[0]["transfers"]), 300)
+        with mock.patch("backend.trail.EVIDENCE_MAX_TRANSFERS", 5):
+            found, = find_evidence(table, reasons, "A")
+        self.assertEqual((len(found["tx_ids"]), len(found["transfers"])), (300, 5))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """След денег для экрана: счета и переводы вокруг выбранного счёта, роли и номера шагов."""
 from collections import Counter
 
-from backend.config import SCORE_CLEAR_SENDERS, TRAIL_MAX_ACCOUNTS, TRAIL_MAX_TRANSFERS, TRAIL_NEIGHBORS
+from backend.config import EVIDENCE_MAX_TRANSFERS, SCORE_CLEAR_SENDERS, TRAIL_MAX_ACCOUNTS, TRAIL_MAX_TRANSFERS, TRAIL_NEIGHBORS
 from backend.rules.base import by_time, dates_only
 
 
@@ -77,16 +77,27 @@ def find_steps(table, reasons, account):
 
 
 def find_evidence(table, reasons, account):
-    """Переводы, на которых стоит объяснение: по шагам, а без шагов по причинам. У надбавок своих переводов нет."""
-    ids, proof = {reason["rule"]: reason["tx_ids"] for reason in reasons}, table["tx_id"].isin
+    """Переводы, на которых стоит объяснение: по шагам, а без шагов по причинам. У надбавок своих переводов нет.
+
+    transfers отдаём здесь, а не берём из графа: он большие схемы обрезает.
+    """
+    ids = {reason["rule"]: reason["tx_ids"] for reason in reasons}
+    found = by_time(table[table["tx_id"].isin({tx_id for tx_ids in ids.values() for tx_id in tx_ids})])
+    columns = ("tx_id", "timestamp", "from_account", "to_account", "amount", "currency")
+    rows = {tx_id: {"tx_id": tx_id, "timestamp": str(when), "from": sender, "to": receiver, "amount": amount, "currency": currency}
+            for tx_id, when, sender, receiver, amount, currency in zip(*(found[c].tolist() for c in columns))}
     if "ring" in ids:  # на шаг кольца ровно один перевод, номера уже по порядку шагов
-        return [{"step": n, "tx_ids": [tx_id]} for n, tx_id in enumerate(ids["ring"], 1)]
-    if not find_steps(table, reasons, account):
-        groups = [({"rule": rule}, proof(tx_ids)) for rule, tx_ids in ids.items()]
+        groups = [({"step": n}, {tx_id}) for n, tx_id in enumerate(ids["ring"], 1)]
+    elif find_steps(table, reasons, account):
+        incoming = {tx_id for tx_id in ids["fan"] if rows[tx_id]["to"] == account}
+        groups = [({"step": 1}, incoming), ({"step": 2}, set(ids["fan"]) - incoming)]
     else:
-        fan, incoming = proof(ids["fan"]), table["to_account"] == account
-        groups = [({"step": 1}, fan & incoming), ({"step": 2}, fan & ~incoming)]
-    return [{**name, "tx_ids": by_time(table[rows])["tx_id"].tolist()} for name, rows in groups if rows.any()]
+        groups = [({"rule": rule}, set(tx_ids)) for rule, tx_ids in ids.items()]
+    evidence = []
+    for name, proofs in groups:
+        if own := [row for tx_id, row in rows.items() if tx_id in proofs]:
+            evidence.append({**name, "tx_ids": [row["tx_id"] for row in own], "transfers": own[:EVIDENCE_MAX_TRANSFERS]})
+    return evidence
 
 
 def trail(table, graph, cards, account):

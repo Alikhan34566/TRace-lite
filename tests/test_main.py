@@ -664,7 +664,9 @@ class HttpTest(unittest.TestCase):
             self.assertIn(word, answer["text"])
         self.assertEqual(json.loads(self.ask("accounts/ACC10000/explain")[1]), self.explain())  # язык по умолчанию
 
-    EVIDENCE = [{"step": n + 1, "tx_ids": [str(n)]} for n in range(3)]
+    EVIDENCE = [{"step": n + 1, "tx_ids": [str(n)], "transfers": [
+        {"tx_id": str(n), "timestamp": f"2026-11-0{n + 1} 10:00:00", "from": f"ACC1000{n}", "to": f"ACC1000{(n + 1) % 3}",
+         "amount": 900000.0, "currency": "KZT"}]} for n in range(3)]
 
     def test_evidence_does_not_depend_on_who_explains(self):
         good = "Деньги прошли по кругу из 3 счетов. Счёт ACC10000 требует проверки."

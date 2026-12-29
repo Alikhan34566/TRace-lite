@@ -12,13 +12,26 @@ check() { # имя, порт, ширина, высота, файл провер�
   playwright-cli -s="$1" open about:blank >/dev/null 2>&1; playwright-cli -s="$1" resize "$3" "$4" >/dev/null 2>&1
   timeout 110 playwright-cli -s="$1" --raw run-code --filename="$1.js" > "$1.txt" 2>&1; playwright-cli -s="$1" close >/dev/null 2>&1
 }
-runs=
-check laptop 8018 1366 768 main & runs="$runs $!"; check projector 8019 1920 1080 main & runs="$runs $!"
-check failures 8020 1366 768 failures & runs="$runs $!"; check explain 8023 1366 768 explain & runs="$runs $!"; check path 8024 1366 768 path & runs="$runs $!"; check path-stop 8026 1366 768 path-stop & runs="$runs $!"; check path-wide 8025 1920 1080 path & runs="$runs $!"; check narrow 8022 390 800 narrow & runs="$runs $!"
-wait $runs
-runs= # отдельно: вместе с остальными браузеры тормозят, и проверки по времени ошибаются
-check motion 8021 1366 768 motion & runs="$runs $!"; check quality 8027 1366 768 quality & runs="$runs $!"; check quality-wide 8028 1920 1080 quality & runs="$runs $!"; check evidence 8029 1366 768 evidence & runs="$runs $!"; check evidence-wide 8030 1920 1080 evidence & runs="$runs $!"
-wait $runs
+runs= count=0 # по три: когда все браузеры шли разом, проверки по времени ошибались
+while read -r name port width height file; do
+  check "$name" "$port" "$width" "$height" "$file" </dev/null & runs="$runs $!"; count=$((count + 1))
+  if [ $((count % 3)) = 0 ]; then wait $runs; runs=; fi
+done <<LIST
+laptop 8018 1366 768 main
+projector 8019 1920 1080 main
+failures 8020 1366 768 failures
+explain 8023 1366 768 explain
+path 8024 1366 768 path
+path-stop 8026 1366 768 path-stop
+path-wide 8025 1920 1080 path
+quality 8027 1366 768 quality
+quality-wide 8028 1920 1080 quality
+evidence 8029 1366 768 evidence
+evidence-wide 8030 1920 1080 evidence
+narrow 8022 390 800 narrow
+LIST
+[ -z "$runs" ] || wait $runs # wait без номеров ждал бы и серверы, а они сами не закончатся
+check motion 8021 1366 768 motion # одна: мерит время анимаций
 bad=0
 for name in laptop projector failures motion explain path path-stop path-wide quality quality-wide evidence evidence-wide; do
   passed=$(grep -o 'ok   ' "$name.txt" | wc -l); echo "$name: прошло $passed"

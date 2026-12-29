@@ -273,10 +273,9 @@ function proofTitle({ step, rule, count }) {
 
 const stepLines = (step) => cy.edges(`[step = ${step ?? 0}]`);
 
-/** Переводы одной записи «Основания». Сами переводы уже есть на стрелках графа. */
-export function openEvidence({ step, rule, tx_ids }) {
-  const known = new Map(trail.edges.flatMap(({ from, to, transfers }) => transfers.map((one) => [one.tx_id, { ...one, from, to }])));
-  drawTransfers({ step, rule, count: tx_ids.length, transfers: tx_ids.map((id) => known.get(id)).filter(Boolean) }, stepLines(step));
+/** Переводы одной записи «Основания». */
+export function openEvidence({ step, rule, tx_ids, transfers }) {
+  drawTransfers({ step, rule, count: tx_ids.length, transfers }, stepLines(step));
   $("graph-cursor").textContent = $("transfers-title").textContent; // слышно в программе чтения с экрана
   $("transfers").scrollIntoView({ block: "nearest" }); // в узком окне граф выше досье
 }

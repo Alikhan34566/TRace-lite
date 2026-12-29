@@ -215,6 +215,7 @@ td { font: 500 var(--size-data)/1.4 var(--mono); }
 .transfers:not(.proof) .proof-only { display: none; }
 .proof :is(th, td) { padding-inline: var(--s2); }
 .proof :is(th, td):first-child { padding-left: var(--s4); }
+.proof td:nth-child(n + 4) { overflow-wrap: anywhere; } /* длинный номер счёта переносится, обычный помещается целиком */
 .transfers .note { padding: var(--s2) var(--s4); }
 
 /* 3 Досье */
