@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fold } from "../../frontend/js/fold.js";
+import { fold, ringOrder, routeOrder } from "../../frontend/js/fold.js";
 
 const edge = (from, to, total_kzt, step = null, count = 1) => ({ from, to, total_kzt, step, count, transfers: [{ tx_id: from + to }] });
 
@@ -40,4 +40,12 @@ test("кольцо не сворачивается, даже если суммы
   trail.edges.push(edge("DROP", "X", 1, 1), edge("X", "Y", 1, 2), edge("Y", "DROP", 1, 3));
   const names = fold(trail).nodes.map((node) => node.account);
   assert.ok(names.includes("X") && names.includes("Y"));
+});
+
+test("цепочка: счета по порядку, и это не кольцо", () => {
+  const steps = [edge("C", "D", 7, 3), edge("A", "B", 9, 1), edge("B", "C", 8, 2)];
+  assert.deepEqual([routeOrder({ edges: steps }), ringOrder({ edges: steps })], [["A", "B", "C", "D"], []]);
+  const ring = [edge("A", "B", 9, 1), edge("B", "C", 8, 2), edge("C", "A", 7, 3)];
+  assert.deepEqual([routeOrder({ edges: ring }), ringOrder({ edges: ring })], [["A", "B", "C"], ["A", "B", "C"]]);
+  assert.deepEqual([routeOrder(drop()), ringOrder(drop())], [[], []]);
 });

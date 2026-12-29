@@ -3,7 +3,7 @@ from collections import deque
 
 import pandas as pd
 
-from backend.config import DATA_STRAY_SHARE, WEIGHTS
+from backend.config import AGE_COLUMN, AGE_YOUNG_DAYS, DATA_STRAY_SHARE, WEIGHTS
 
 
 def make_result(account, rule, strength, facts, tx_ids, kind="reason"):
@@ -33,6 +33,18 @@ def data_period(table):
     times = table["timestamp"].sort_values()
     stray = int(len(times) * DATA_STRAY_SHARE)
     return times.iloc[stray], times.iloc[-1 - stray]
+
+
+def known_ages(table):
+    """Возраст отправителей в днях, самый большой за файл: счёт -> число. Пусто, если такой колонки нет."""
+    if AGE_COLUMN not in table:
+        return {}
+    return table.groupby("from_account")[AGE_COLUMN].max().dropna().to_dict()
+
+
+def young_accounts(table):
+    """Счета, про которые точно известно, что они новые."""
+    return {account: age for account, age in known_ages(table).items() if age <= AGE_YOUNG_DAYS}
 
 
 def operations(table):

@@ -164,7 +164,7 @@ class TemplateTest(unittest.TestCase):
     def test_every_reason_has_its_own_texts(self):
         for lang in ("ru", "kz"):
             texts = json.loads((ROOT / "frontend" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
-            signs = {key for key in texts if re.match(r"rule\.(ring|transit|fan|structuring|account_age|spike)\.", key)}
+            signs = {key for key in texts if re.match(r"rule\.(ring|chain|transit|fan|structuring|account_age|spike)\.", key)}
             self.assertEqual(set(texts["explain"]["main"]), signs)
             self.assertEqual(set(texts["explain"]["also"]), {key for key in signs if ".ring." not in key})
 

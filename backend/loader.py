@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from backend.config import (
-    LOCAL_UTC_OFFSET_HOURS, MAX_ACCOUNT_CHARS, MAX_AMOUNT_KZT, MAX_BROKEN_SHARE, MAX_COLUMNS, MAX_LINE_CHARS, MAX_ROWS,
+    AGE_COLUMN, LOCAL_UTC_OFFSET_HOURS, MAX_ACCOUNT_CHARS, MAX_AMOUNT_KZT, MAX_BROKEN_SHARE, MAX_COLUMNS, MAX_LINE_CHARS, MAX_ROWS,
     MAX_TX_ID_CHARS, PRODUCTION, RATES,
 )
 
@@ -149,6 +149,9 @@ def load_csv(data):
         raise LoadError("too_many_broken", skipped_rows, **report)
 
     table["timestamp"], table["amount"], table["amount_kzt"] = when, amount, amount_kzt
+    if AGE_COLUMN in table:  # необязательная подсказка: непонятное значение не повод пропускать перевод
+        age = pd.to_numeric(table[AGE_COLUMN], errors="coerce")
+        table[AGE_COLUMN] = age.where(age >= 0)
     return table[good].reset_index(drop=True), report, skipped_rows
 
 

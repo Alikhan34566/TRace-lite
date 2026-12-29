@@ -4,11 +4,12 @@
 from collections import defaultdict
 
 from backend.config import (
-    LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_CLEAR_SENDERS, SCORE_DROP_TRANSIT,
+    FAN_YOUNG_MIN_SENDERS, LEVEL_RED, LEVEL_YELLOW, PROPAGATION_LOW_MAX, PROPAGATION_MIN_SHARE, SCORE_CLEAR_SENDERS, SCORE_DROP_TRANSIT,
     SCORE_GROUP_BONUS, SCORE_GROUPS, SCORE_MAX, WEIGHTS,
 )
 from backend.rules.account_age import find_account_age
 from backend.rules.base import make_result, operations
+from backend.rules.chain import find_chain
 from backend.rules.fan import find_fan
 from backend.rules.ring import find_rings, ring_accounts
 from backend.rules.spike import find_spike
@@ -19,8 +20,12 @@ from backend.rules.transit import find_transit
 def run_rules(table, graph):
     """Результаты всех правил по счетам, а также сами кольца и сколько переводов не проверено на кольца."""
     rings, unchecked = find_rings(table, graph)
+    chain = find_chain(table, graph, rings)
+    chained = {result["account"] for result in chain}
+    # Один и тот же перевод пришёл и ушёл: за это уже дала баллы цепочка
+    transit = [result for result in find_transit(table) if result["account"] not in chained or result["facts"]["senders"] > 1]
     return {
-        "transit": find_transit(table), "fan": find_fan(table), "ring": ring_accounts(rings),
+        "chain": chain, "transit": transit, "fan": find_fan(table), "ring": ring_accounts(rings),
         "structuring": find_structuring(table), "account_age": find_account_age(table), "spike": find_spike(table),
         "rings": rings, "unchecked": unchecked,
     }
@@ -43,7 +48,10 @@ def is_clear(reason):
     """Признак такой явный, что счёт надо проверить и без других: полное дробление или сбор от многих на новый счёт."""
     if reason["rule"] == "structuring":
         return reason["points"] >= WEIGHTS["structuring"]
-    return reason["rule"] == "account_age" and reason["facts"].get("senders", 0) >= SCORE_CLEAR_SENDERS
+    if reason["rule"] != "account_age":
+        return False
+    enough = FAN_YOUNG_MIN_SENDERS if reason["facts"].get("type") == "young" else SCORE_CLEAR_SENDERS
+    return reason["facts"].get("senders", 0) >= enough
 
 
 def is_drop(fan, transit):

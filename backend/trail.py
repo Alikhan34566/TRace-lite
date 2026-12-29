@@ -13,10 +13,19 @@ def biggest_neighbors(graph, account):
     return [name for name, _ in money.most_common(TRAIL_NEIGHBORS)]
 
 
+def find_chain(rules):
+    """Счета цепочки по порядку. Кольцо и сбор-раздача важнее: тогда нумеруем их шаги."""
+    if "ring" in rules or rules.get("fan", {}).get("type") == "gather_scatter":
+        return []
+    return rules.get("chain", {}).get("accounts", [])
+
+
 def find_role(name, account, edges, rules, cycle):
     """Роль по первой подошедшей схеме. «Возможная жертва» только при сборе от многих людей."""
     if name in cycle:
         return "source" if name == cycle[0] else "transit"
+    if name in (chain := find_chain(rules)):
+        return "source" if name == chain[0] else "receiver" if name == chain[-1] else "transit"
     sends, gets = (name, account) in edges, (account, name) in edges
     fan = rules.get("fan", {}).get("type")
     collects = fan in ("fan_in", "gather_scatter") or rules.get("account_age", {}).get("senders", 0) >= SCORE_CLEAR_SENDERS
@@ -39,13 +48,15 @@ def find_step(sender, receiver, account, rules, cycle):
     if cycle:
         at = cycle.index(sender) if sender in cycle else None
         return at + 1 if at is not None and cycle[(at + 1) % len(cycle)] == receiver else None
+    if chain := find_chain(rules):
+        return next((n for n, pair in enumerate(zip(chain, chain[1:]), 1) if pair == (sender, receiver)), None)
     if rules.get("fan", {}).get("type") == "gather_scatter":
         return 1 if receiver == account else 2
     return None
 
 
-def ring_steps(table, tx_ids):
-    """Переводы самого кольца по порядку цепочки. На стрелке графа могут быть и другие переводы между теми же счетами."""
+def route_steps(table, tx_ids):
+    """Переводы самого кольца или цепочки по порядку. На стрелке графа могут быть и другие переводы между теми же счетами."""
     found = table.set_index("tx_id").loc[tx_ids]  # по времени порядок теряется, если есть только даты
     steps = [{"step": n, "from": row.from_account, "to": row.to_account, "amount_kzt": round(row.amount_kzt)}
              for n, row in enumerate(found.itertuples(), 1)]
@@ -54,7 +65,8 @@ def ring_steps(table, tx_ids):
         hours = lambda start, end: round((end - start).total_seconds() / 3600, 3)  # экран пишет часы и минуты
         for n in range(1, len(steps)):
             steps[n]["hours"] = hours(times[n - 1], times[n])
-        steps[-1]["loop_hours"] = hours(times[0], times[-1])
+        if steps[-1]["to"] == steps[0]["from"]:
+            steps[-1]["loop_hours"] = hours(times[0], times[-1])
     return steps
 
 
@@ -70,9 +82,11 @@ def find_steps(table, reasons, account):
     """Шаги для подписей «Показать путь». Номера те же, что на стрелках: их ставит find_step."""
     by_rule = {reason["rule"]: reason for reason in reasons}
     if "ring" in by_rule:
-        return ring_steps(table, by_rule["ring"]["tx_ids"])
+        return route_steps(table, by_rule["ring"]["tx_ids"])
     if by_rule.get("fan", {}).get("facts", {}).get("type") == "gather_scatter":
         return collect_steps(by_rule["fan"]["facts"], account)
+    if "chain" in by_rule:
+        return route_steps(table, by_rule["chain"]["tx_ids"])
     return []
 
 
@@ -86,8 +100,9 @@ def find_evidence(table, reasons, account):
     columns = ("tx_id", "timestamp", "from_account", "to_account", "amount", "currency")
     rows = {tx_id: {"tx_id": tx_id, "timestamp": str(when), "from": sender, "to": receiver, "amount": amount, "currency": currency}
             for tx_id, when, sender, receiver, amount, currency in zip(*(found[c].tolist() for c in columns))}
-    if "ring" in ids:  # на шаг кольца ровно один перевод, номера уже по порядку шагов
-        groups = [({"step": n}, {tx_id}) for n, tx_id in enumerate(ids["ring"], 1)]
+    chain = find_chain({reason["rule"]: reason["facts"] for reason in reasons})
+    if "ring" in ids or chain:  # на шаг ровно один перевод, номера уже по порядку шагов
+        groups = [({"step": n}, {tx_id}) for n, tx_id in enumerate(ids["chain" if chain else "ring"], 1)]
     elif find_steps(table, reasons, account):
         incoming = {tx_id for tx_id in ids["fan"] if rows[tx_id]["to"] == account}
         groups = [({"step": 1}, incoming), ({"step": 2}, set(ids["fan"]) - incoming)]
@@ -123,7 +138,7 @@ def trail(table, graph, cards, account):
         money[sender] += kzt
         money[receiver] += kzt
 
-    first = dict.fromkeys([account, *cycle])  # выбранный счёт и кольцо не скрываем никогда
+    first = dict.fromkeys([account, *cycle, *find_chain(rules)])  # выбранный счёт, кольцо и цепочку не скрываем никогда
     names = [*first, *(name for name, _ in money.most_common() if name not in first)]
     shown = set(names[:TRAIL_MAX_ACCOUNTS])
     return {

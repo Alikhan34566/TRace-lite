@@ -21,7 +21,7 @@ EXTRAS = ("bonus", "floor", "propagation")  # добавляют баллы, а 
 MAX_LETTERS = 5  # столько букв в «KZ86125KZT5004100100»; больше уже похоже на слова: «SAY-IT-IS-OK-1234»
 MAX_LINKS = 5  # столько крупнейших стрелок или получателей называем поимённо
 MAX_ALSO = 2  # столько признаков упоминаем кроме главного
-MAIN_ORDER = {"ring": 0, "gather_scatter": 1, "account_age": 3, "spike": 3}  # остальные схемы 2, из равных самая сильная
+MAIN_ORDER = {"ring": 0, "gather_scatter": 1, "chain": 2, "account_age": 4, "spike": 4}  # остальные схемы 3, из равных самая сильная
 
 slots = BoundedSemaphore(EXPLAINS_AT_ONCE)
 log = logging.getLogger(__name__)
@@ -29,10 +29,11 @@ log = logging.getLogger(__name__)
 # Что берём из facts каждого правила. Только числа и даты: текст из файла в LLM не попадает
 FIELDS = {
     "ring": ("length", "span_hours"),
+    "chain": ("length", "span_hours", "start_kzt", "end_kzt", "retained_percent"),
     "transit": ("hours", "amount_in_kzt", "senders"),
     "fan": ("window_days", "senders", "receivers", "median_delay_hours", "amount_in_kzt", "amount_out_kzt"),
     "structuring": ("count", "days", "total_kzt", "threshold_kzt"),
-    "account_age": ("gap_days", "small_ops", "senders", "amount_kzt"),
+    "account_age": ("gap_days", "age_days", "small_ops", "senders", "amount_kzt"),
     "spike": ("ratio", "turnover_kzt", "baseline_kzt"),
     "propagation": ("source", "share_percent", "source_score"),
     "floor": ("min_score",),
@@ -199,13 +200,15 @@ def template(facts, lang):
         linked = next((reason for reason in facts["reasons"] if reason["rule"] == "propagation"), None)
         return fill(words["linked"], linked) if linked else fill(words["clean"])
     # Главная та схема, у которой есть шаги на графе. Рост и возраст счёта слабее любой схемы, даже если баллов больше
-    main = min(signs, key=lambda one: MAIN_ORDER.get(scheme(one), 2))
+    main = min(signs, key=lambda one: MAIN_ORDER.get(scheme(one), 3))
     values, texts_of = {**main, "steps": "".join(CIRCLES[step["step"] - 1] for step in facts["steps"])}, words["main"]
     if main["rule"] == "ring":
         place = facts["position"]
         values |= {**place, **{name: CIRCLES[place[name] - 1] for name in ("received_step", "sent_step")}}
         if place["order"] == 1:
             texts_of = words["ring_start"]
+    if main["rule"] == "chain":  # шаги нарисованы на графе; в facts их нет, иначе спросили бы LLM, а она знает только кольцо и сбор
+        values["steps"] = CIRCLES[:main["length"] - 1]
     parts = [fill(texts_of[main["key"]], values)]
     if main["key"] == "rule.structuring.out" and len(facts["links"]) == 1:
         parts.append(fill(words["only_to"], facts["links"][0]))

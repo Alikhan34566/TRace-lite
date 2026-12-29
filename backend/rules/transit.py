@@ -5,8 +5,9 @@ import pandas as pd
 from backend.config import (
     TRANSIT_FAST_BONUS, TRANSIT_FAST_HOURS, TRANSIT_MIN_AMOUNT_KZT, TRANSIT_MIN_INCOMING, TRANSIT_MIN_SHARE,
     TRANSIT_PERIOD_DAYS, TRANSIT_PERIOD_MIN_TURNOVER, TRANSIT_STRENGTH_AT_MIN_SHARE, TRANSIT_WINDOW_HOURS,
+    TRANSIT_YOUNG_MIN_INCOMING,
 )
-from backend.rules.base import by_time, dates_only, evidence, make_result, match_money, split_by
+from backend.rules.base import by_time, dates_only, evidence, make_result, match_money, split_by, young_accounts
 
 HOUR = np.timedelta64(1, "h")
 
@@ -24,7 +25,9 @@ def find_transit(table):
     """Счета с транзитом, самые сильные первыми."""
     table = by_time(table)
     came = table.groupby("to_account")["amount_kzt"].agg(["size", "sum"])
-    enough = came[(came["size"] >= TRANSIT_MIN_INCOMING) & (came["sum"] >= TRANSIT_MIN_AMOUNT_KZT)].index
+    young = young_accounts(table)
+    needed = np.where(came.index.isin(list(young)), TRANSIT_YOUNG_MIN_INCOMING, TRANSIT_MIN_INCOMING)
+    enough = came[(came["size"] >= needed) & (came["sum"] >= TRANSIT_MIN_AMOUNT_KZT)].index
     enough = enough[enough.isin(table["from_account"])]
     outgoing = split_by(table, "from_account", enough)
     results = []
@@ -46,7 +49,8 @@ def find_transit(table):
         money_hours = period_sum(np.bincount(i, used * ((left_at[j] - came_at[i]) / HOUR), len(incoming)))
         # round: иначе ровно 80% может превратиться в 79.9999999%
         share = np.clip(np.round(gone / np.where(amount > 0, amount, 1), 9), 0, 1)
-        fits = ((ends - starts >= TRANSIT_MIN_INCOMING) & (amount >= TRANSIT_MIN_AMOUNT_KZT)
+        least = TRANSIT_YOUNG_MIN_INCOMING if account in young else TRANSIT_MIN_INCOMING
+        fits = ((ends - starts >= least) & (amount >= TRANSIT_MIN_AMOUNT_KZT)
                 & (amount >= TRANSIT_PERIOD_MIN_TURNOVER * amount[0]) & (share >= TRANSIT_MIN_SHARE))
         if not fits.any():
             continue

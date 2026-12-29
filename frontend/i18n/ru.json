@@ -58,9 +58,11 @@
   "rule.fan.gather_scatter_no_time": "Сбор-раздача: собрал от {senders} отправителей и раздал {receivers} получателям, точное время неизвестно",
   "rule.ring.reason": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту за {span_hours}, вернулось {retained_percent}%",
   "rule.ring.no_time": "Кольцо: деньги прошли по кругу (счетов в кольце: {length}) и вернулись к первому счёту, вернулось {retained_percent}%, точное время неизвестно",
+  "rule.chain.reason": "Цепочка: деньги быстро прошли через несколько счетов подряд (счетов в цепочке: {length}) за {span_hours}, до конца дошло {retained_percent}%",
   "rule.structuring.out": "Дробление: отправил суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸",
   "rule.structuring.in": "Дробление: получил от разных людей суммы чуть ниже порога (переводов: {count}) по {range_thousand} тыс. ₸, дней: {days}, вместе {total_million} млн ₸. Эпизодов в файле: {episodes}, всего {episodes_million} млн ₸",
   "rule.account_age.new": "Новый счёт: первая операция в данных {first_seen_text}, за первые дни получил {amount_million} млн ₸",
+  "rule.account_age.young": "Новый счёт: возраст в днях {age_days}, уже получил {amount_million} млн ₸",
   "rule.account_age.dormant": "Спящий счёт: перерыв без операций (дней: {gap_days}), после него оборот за неделю {amount_million} млн ₸",
   "rule.account_age.dormant_small": "Спящий счёт: перерыв (дней: {gap_days}), в нём только мелкие операции (количество: {small_ops}), после него оборот за неделю {amount_million} млн ₸",
   "rule.spike.reason": "Рост оборота: за неделю с {week_text} больше обычного (×{ratio_text}), {turnover_million} млн ₸ вместо {baseline_text} ₸",
@@ -258,6 +260,7 @@
     "transit": "Транзит",
     "fan": "Веер",
     "ring": "Кольцо",
+    "chain": "Цепочка",
     "structuring": "Дробление",
     "account_age": "Новый или спящий счёт",
     "spike": "Рост оборота",
@@ -268,6 +271,7 @@
   "short": {
     "rule.ring.reason": "кольцо · {length} сч · {span_hours}",
     "rule.ring.no_time": "кольцо · {length} сч",
+    "rule.chain.reason": "цепочка · {length} сч · {span_hours}",
     "rule.transit.reason": "транзит · {share_out_percent}% · {hours}",
     "rule.transit.no_time": "транзит · {share_out_percent}%",
     "rule.fan.fan_in": "веер внутрь · {senders} отпр",
@@ -277,6 +281,7 @@
     "rule.structuring.out": "дробление · {count} опер",
     "rule.structuring.in": "дробление · {count} опер",
     "rule.account_age.new": "новый счёт",
+    "rule.account_age.young": "новый счёт · {age_days} дн",
     "rule.account_age.dormant": "спящий счёт · {gap_days} дн",
     "rule.account_age.dormant_small": "спящий счёт · {gap_days} дн",
     "rule.spike.reason": "рост ×{ratio}",
@@ -287,6 +292,7 @@
     "main": {
       "rule.ring.reason": "Счёт {account} стоит {order}-м в кольце из {length} счетов: получил {received_kzt} ₸ от {received_from} (шаг {received_step}) и отправил {sent_kzt} ₸ на {sent_to} (шаг {sent_step}). Весь круг начался и закончился на счёте {start}, занял {span_hours}, вернулось {retained_percent}% суммы (шаги {steps}).",
       "rule.ring.no_time": "Счёт {account} стоит {order}-м в кольце из {length} счетов: получил {received_kzt} ₸ от {received_from} (шаг {received_step}) и отправил {sent_kzt} ₸ на {sent_to} (шаг {sent_step}). Весь круг начался и закончился на счёте {start}, точное время неизвестно, вернулось {retained_percent}% суммы (шаги {steps}).",
+      "rule.chain.reason": "Счёт {account} стоит в цепочке, счетов в ней: {length}. По ней за {span_hours} прошло {start_kzt} ₸, до последнего счёта дошло {end_kzt} ₸, это {retained_percent}% (шаги {steps}).",
       "rule.transit.reason": "На счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders}. {share_out_percent}% этих денег ушло дальше за {hours}.",
       "rule.transit.no_time": "На счёт {account} пришло {amount_in_kzt} ₸, отправителей: {senders}. {share_out_percent}% этих денег ушло дальше в тот же или на следующий день.",
       "rule.fan.fan_in": "За {window_days} дней на счёт {account} пришло {amount_in_kzt} ₸ от многих людей, отправителей: {senders}.",
@@ -296,6 +302,7 @@
       "rule.structuring.out": "Счёт {account} отправил несколько сумм чуть ниже порога {threshold_kzt} ₸: от {smallest_kzt} до {largest_kzt} ₸, переводов: {count}, дней: {days}. Вместе это {total_kzt} ₸.",
       "rule.structuring.in": "Счёт {account} получил от разных людей несколько сумм чуть ниже порога {threshold_kzt} ₸: от {smallest_kzt} до {largest_kzt} ₸, переводов: {count}, дней: {days}. Вместе это {total_kzt} ₸.",
       "rule.account_age.new": "Первая операция счёта {account} в данных была {first_seen_date}. Сразу после этого он получил {amount_kzt} ₸, отправителей: {senders}.",
+      "rule.account_age.young": "Счёт {account} новый, его возраст в днях: {age_days}. На него уже пришло {amount_kzt} ₸, отправителей: {senders}.",
       "rule.account_age.dormant": "У счёта {account} был перерыв без операций, дней: {gap_days}. После него оборот за неделю составил {amount_kzt} ₸.",
       "rule.account_age.dormant_small": "У счёта {account} был перерыв, дней: {gap_days}, в нём только мелкие операции, их число: {small_ops}. После него оборот за неделю составил {amount_kzt} ₸.",
       "rule.spike.reason": "За неделю с {week_date} через счёт {account} прошло {turnover_kzt} ₸. Обычно за неделю проходит {baseline_kzt} ₸, рост ×{ratio}."
@@ -310,6 +317,7 @@
       "second": "Ещё один признак: {text}."
     },
     "also": {
+      "rule.chain.reason": "через счёт прошла цепочка быстрых переводов (счетов: {length}) за {span_hours}",
       "rule.transit.reason": "{share_out_percent}% входящих денег ушло дальше за {hours}",
       "rule.transit.no_time": "{share_out_percent}% входящих денег ушло дальше в тот же или на следующий день",
       "rule.fan.fan_in": "за {window_days} дней деньги прислали многие люди (отправителей: {senders})",
@@ -319,12 +327,14 @@
       "rule.structuring.out": "счёт отправлял суммы чуть ниже порога {threshold_kzt} ₸ (переводов: {count}, дней: {days})",
       "rule.structuring.in": "счёт получал от разных людей суммы чуть ниже порога {threshold_kzt} ₸ (переводов: {count}, дней: {days})",
       "rule.account_age.new": "первая операция счёта в данных была {first_seen_date}, и он сразу получил {amount_kzt} ₸",
+      "rule.account_age.young": "счёт новый (возраст в днях: {age_days}), и на него уже пришло {amount_kzt} ₸",
       "rule.account_age.dormant": "у счёта был перерыв без операций (дней: {gap_days}), а после него оборот за неделю {amount_kzt} ₸",
       "rule.account_age.dormant_small": "у счёта был перерыв с одними мелкими операциями (дней: {gap_days}), а после него оборот за неделю {amount_kzt} ₸",
       "rule.spike.reason": "за неделю с {week_date} оборот вырос (×{ratio})"
     },
     "ends": {
       "ring": "Похоже на кольцо, требует проверки. Стоит посмотреть, кто владельцы счетов в цепочке и была ли у переводов понятная цель.",
+      "chain": "Похоже на цепочку быстрых переводов, требует проверки. Стоит посмотреть, знакомы ли владельцы счетов и была ли у переводов понятная цель.",
       "transit": "Похоже на транзит, требует проверки. Стоит посмотреть, от кого пришли деньги и почему они так быстро ушли дальше.",
       "fan_in": "Похоже на веер внутрь, требует проверки. Стоит посмотреть, за что люди платили: так бывает и при честных продажах.",
       "fan_out": "Похоже на веер наружу, требует проверки. Стоит посмотреть, за что платили получателям: так бывает и при честных выплатах.",

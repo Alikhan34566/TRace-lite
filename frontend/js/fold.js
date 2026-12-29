@@ -3,16 +3,22 @@ const LIMIT = 15;
 const NEIGHBORS = 12; // вместе с самим счётом и двумя узлами «ещё N» выходит 15
 const RING_MIN = 3;
 
-/** Счета кольца: у него три и больше разных шагов, у сбора-раздачи только два. */
-export function ringOrder({ edges }) {
+/** Счета кольца или цепочки по порядку: у них три и больше разных шагов, у сбора-раздачи только два. */
+export function routeOrder({ edges }) {
   const steps = edges.filter((edge) => edge.step).sort((a, b) => a.step - b.step);
-  return new Set(steps.map((edge) => edge.step)).size >= RING_MIN ? [...new Set(steps.map((edge) => edge.from))] : [];
+  return new Set(steps.map((edge) => edge.step)).size >= RING_MIN ? [...new Set(steps.flatMap((edge) => [edge.from, edge.to]))] : [];
+}
+
+/** Счета кольца: деньги вернулись к первому. У цепочки пусто. */
+export function ringOrder(trail) {
+  const route = routeOrder(trail), last = Math.max(...trail.edges.map((edge) => edge.step ?? 0));
+  return trail.edges.some((edge) => edge.step === last && edge.to === route[0]) ? route : [];
 }
 
 export function fold(trail) {
   const { account, nodes, edges } = trail;
   if (nodes.length <= LIMIT) return { nodes, edges };
-  const ring = new Set(ringOrder(trail)), money = new Map();
+  const ring = new Set(routeOrder(trail)), money = new Map();
   for (const { from, to, total_kzt } of edges) {
     for (const name of [from, to]) money.set(name, (money.get(name) ?? 0) + total_kzt);
   }

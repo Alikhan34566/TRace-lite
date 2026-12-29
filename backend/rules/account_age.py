@@ -1,4 +1,7 @@
-"""Новый или спящий счёт: появился или проснулся и сразу крупные деньги."""
+"""Новый или спящий счёт: появился или проснулся и сразу крупные деньги.
+
+Если в файле есть возраст счёта, берём его. Иначе судим по первой операции.
+"""
 from bisect import bisect_left
 from math import fsum
 
@@ -6,9 +9,9 @@ import pandas as pd
 
 from backend.config import (
     AGE_FULL_AMOUNT_KZT, AGE_GAP_DAYS, AGE_MIN_AMOUNT_KZT, AGE_NEW_WINDOW_DAYS, AGE_PROOF_SHARE, AGE_SMALL_COUNT,
-    AGE_SMALL_KZT, AGE_STRENGTH_AT_MIN, AGE_WAKE_WINDOW_DAYS,
+    AGE_SMALL_KZT, AGE_STRENGTH_AT_MIN, AGE_WAKE_WINDOW_DAYS, AGE_YOUNG_DAYS, AGE_YOUNG_FULL_AMOUNT_KZT, AGE_YOUNG_MIN_AMOUNT_KZT,
 )
-from backend.rules.base import data_period, day_text, make_result, millions, operations
+from backend.rules.base import by_time, data_period, day_text, known_ages, make_result, millions, operations, young_accounts
 
 # Время здесь в наносекундах, а операции в списках: таблица pandas на каждый счёт занимала сервер на минуту
 DAY = pd.Timedelta(days=1).value
@@ -48,22 +51,47 @@ def find_starts(times, amounts, start):
                 break
 
 
+def find_young(table):
+    """Счета, которым по колонке возраста не больше AGE_YOUNG_DAYS дней, а денег пришло уже много."""
+    young, results = young_accounts(table), []
+    for account, came in by_time(table[table["to_account"].isin(young)]).groupby("to_account"):
+        amounts, amount = came["amount_kzt"].tolist(), float(came["amount_kzt"].sum())
+        if amount < AGE_YOUNG_MIN_AMOUNT_KZT:
+            continue
+        progress = min((amount - AGE_YOUNG_MIN_AMOUNT_KZT) / (AGE_YOUNG_FULL_AMOUNT_KZT - AGE_YOUNG_MIN_AMOUNT_KZT), 1)
+        tx_ids = came["tx_id"].tolist()
+        results.append(make_result(account, "account_age", AGE_STRENGTH_AT_MIN + progress * (1 - AGE_STRENGTH_AT_MIN), {
+            "type": "young",
+            "age_days": int(young[account]),
+            "senders": came.loc[came["amount_kzt"] > AGE_SMALL_KZT, "from_account"].nunique(),
+            "amount_kzt": round(amount),
+            "amount_million": millions(amount),
+        }, [tx_ids[i] for i in sorted(largest(range(len(amounts)), amounts))], "young"))
+    return results
+
+
 def find_account_age(table):
     """Новые и спящие счета с крупными суммами, самые сильные первыми."""
     if table.empty:
         return []
+    results = find_young(table)
+    ages, done = known_ages(table), {result["account"] for result in results}
     ops = operations(table)
     data_start = data_period(table)[0].value
     turnover = ops.groupby("account")["amount_kzt"].sum()  # сначала отсеиваем мелкие счета: их большинство
     ops = ops[ops["account"].isin(turnover[turnover >= AGE_MIN_AMOUNT_KZT].index)].sort_values("account", kind="stable")
     all_times = ops["timestamp"].astype("datetime64[ns]").astype("int64").tolist()
     columns = [all_times, *(ops[name].tolist() for name in ("amount_kzt", "incoming", "other", "tx_id"))]
-    results, end = [], 0
+    end = 0
     for account, count in ops.groupby("account").size().items():
         begin, end = end, end + count
+        if account in done:
+            continue
         times, amounts, incoming, others, tx_ids = (column[begin:end] for column in columns)
         found = []  # (сумма, тип, номер первой операции, пауза, пропущено мелких, номера переводов из суммы)
         for kind, n, gap, skipped in find_starts(times, amounts, data_start):
+            if kind == "new" and ages.get(account, 0) > AGE_YOUNG_DAYS:
+                continue  # счёт открыт давно, просто раньше не попадал в файл
             days = AGE_NEW_WINDOW_DAYS if kind == "new" else AGE_WAKE_WINDOW_DAYS
             window = range(n, bisect_left(times, times[n] + days * DAY))
             if kind == "new":

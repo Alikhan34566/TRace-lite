@@ -5,10 +5,10 @@ import pandas as pd
 from backend.config import (
     FAN_FULL_COUNTERPARTIES, FAN_MIN_COUNTERPARTIES, FAN_REGULAR_SHARE, FAN_REGULAR_TOLERANCE,
     FAN_SCATTER_MAX_DELAY_HOURS, FAN_SCATTER_MIN_RECEIVERS, FAN_SCATTER_MIN_SHARE, FAN_SINGLE_MAX_STRENGTH,
-    FAN_STEADY_SHARE, FAN_STRENGTH_AT_MIN, FAN_WINDOW_DAYS,
+    FAN_STEADY_SHARE, FAN_STRENGTH_AT_MIN, FAN_WINDOW_DAYS, FAN_YOUNG_MIN_SENDERS,
 )
 from backend.graph_utils import find_hubs, widest_window
-from backend.rules.base import by_time, data_period, dates_only, evidence, make_result, match_money, split_by
+from backend.rules.base import by_time, data_period, dates_only, evidence, make_result, match_money, split_by, young_accounts
 
 WINDOW = pd.Timedelta(days=FAN_WINDOW_DAYS)
 SCATTER_DELAY = pd.Timedelta(hours=FAN_SCATTER_MAX_DELAY_HOURS)
@@ -68,7 +68,7 @@ def scatter_after(came, all_out):
 
 
 def fan_strength(count):
-    progress = min((count - FAN_MIN_COUNTERPARTIES) / (FAN_FULL_COUNTERPARTIES - FAN_MIN_COUNTERPARTIES), 1)
+    progress = max(0, min((count - FAN_MIN_COUNTERPARTIES) / (FAN_FULL_COUNTERPARTIES - FAN_MIN_COUNTERPARTIES), 1))
     return FAN_STRENGTH_AT_MIN + progress * (1 - FAN_STRENGTH_AT_MIN)
 
 
@@ -81,10 +81,12 @@ def find_fan(table):
     data_start, data_end = data_period(table)
     short_file = data_end - data_start < 2 * WINDOW
     honest_hubs = set(find_hubs(table)) if short_file else set()
-    accounts = set()
+    young, accounts = young_accounts(table), set()
     for mine, other in (("to_account", "from_account"), ("from_account", "to_account")):
         partners = table.groupby(mine)[other].nunique()
         accounts |= set(partners[partners >= FAN_MIN_COUNTERPARTIES].index)
+        if mine == "to_account":
+            accounts |= set(partners[partners >= FAN_YOUNG_MIN_SENDERS].index) & young.keys()
     incoming, outgoing = (split_by(table, side, accounts) for side in ("to_account", "from_account"))
     nothing = table.iloc[:0]
 
@@ -95,7 +97,7 @@ def find_fan(table):
 
         came = widest_window(all_in, "from_account", WINDOW)
         senders = came["from_account"].nunique()
-        if senders >= FAN_MIN_COUNTERPARTIES:
+        if senders >= (FAN_YOUNG_MIN_SENDERS if account in young else FAN_MIN_COUNTERPARTIES):
             left = scatter_after(came, all_out)
             if left is not None:
                 found.append((fan_strength(senders), "gather_scatter", came, left, (came, left)))

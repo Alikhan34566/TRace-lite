@@ -1,6 +1,6 @@
 /** Панель 2: граф выбранного счёта и таблица переводов по стрелке. Роли и шаги приходят с сервера. */
 import { $, css, el } from "./dom.js";
-import { fold, ringOrder } from "./fold.js";
+import { fold, ringOrder, routeOrder } from "./fold.js";
 import { dateText, money, shortName } from "./format.js";
 import { plural, t } from "./i18n.js";
 import { revealTrail, stopTrail } from "./motion.js";
@@ -32,6 +32,19 @@ function ringPlaces(ring, nodes, edges, width, height) {
     around.get(link ? (link.from === account ? link.to : link.from) : ring[0]).push(account);
   }
   ring.forEach((name, n) => around.get(name).forEach((other, k, all) => put(other, angleOf(n) + (k - (all.length - 1) / 2) * 0.42, 1.78)));
+  return places;
+}
+
+/** Цепочка: счета слева направо по порядку, через один выше и ниже, чтобы подписи не слились. Соседи рядом со своим счётом. */
+function chainPlaces(chain, nodes, edges, width, height) {
+  const places = {}, step = (width - 2 * SIDE) / (chain.length - 1), shift = step < COLUMN ? ROW / 2 : 0, beside = new Map();
+  chain.forEach((name, n) => { places[name] = { x: SIDE + step * n, y: height / 2 + (n % 2 ? shift : -shift) }; });
+  for (const { account } of nodes.filter((node) => !places[node.account])) {
+    const link = edges.find(({ from, to }) => (from === account && chain.includes(to)) || (to === account && chain.includes(from)));
+    const near = link ? (link.from === account ? link.to : link.from) : chain[0], n = beside.get(near) ?? 0, { x, y } = places[near];
+    beside.set(near, n + 1);
+    places[account] = { x, y: y + (n % 2 ? 1 : -1) * ROW * 1.4 * (Math.floor(n / 2) + 1) };
+  }
   return places;
 }
 
@@ -104,12 +117,13 @@ function place() {
   if (!cy || !cy.width()) return;
   placed = `${cy.width()} ${cy.height()}`;
   const scale = Math.min(LARGEST, Math.max(1, Math.min(cy.width(), cy.height()) / ROOMY));
-  const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail);
+  const { nodes, edges } = view(), width = cy.width() / scale, height = cy.height() / scale - 24, ring = ringOrder(trail), route = routeOrder(trail);
   cy.edges().removeClass("quiet").removeStyle("source-text-offset target-text-offset");
-  cy.edges("[step > 1]").toggleClass("scatter", free && !ring.length); // в свободном виде цифры у края: в центре им тесно
+  cy.edges("[step > 1]").toggleClass("scatter", free && !route.length); // в свободном виде цифры у края: в центре им тесно
   if (free) cy.layout({ name: "cose", animate: false, randomize: false, padding: 16, nodeRepulsion: 9000, idealEdgeLength: 90, nodeDimensionsIncludeLabels: true }).run();
   else {
-    const places = ring.length ? ringPlaces(ring, nodes, edges, width, height) : flowPlaces(trail.account, nodes, edges, width, height);
+    const places = ring.length ? ringPlaces(ring, nodes, edges, width, height)
+      : route.length ? chainPlaces(route, nodes, edges, width, height) : flowPlaces(trail.account, nodes, edges, width, height);
     cy.nodes().positions((node) => places[node.id()]);
     cy.zoom(scale).pan({ x: 0, y: 0 });
   }
@@ -206,7 +220,7 @@ function draw() {
       ...nodes.map((node) => ({ data: { id: node.account, label: nameOf(node), role: node.role, group: node.group, size: node.size,
         color: css(`--role-${node.role}`), icon: icon(node.role) }, classes: node.account === trail.account ? "opened" : "" })),
       ...edges.map((one, n) => ({ data: { id: `edge:${n}`, source: one.from, target: one.to, step: one.step, count: one.count, n },
-        classes: one.step === 1 && !ringOrder(trail).length ? "gather" : "" })),
+        classes: one.step === 1 && !routeOrder(trail).length ? "gather" : "" })),
     ],
   });
   cy.on("tap", "node", ({ target }) => openNode(target));

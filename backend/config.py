@@ -49,6 +49,7 @@ TRAIL_NEIGHBORS = 10  # сколько соседей показать, если
 
 # Сколько баллов максимум даёт каждое правило
 WEIGHTS = {"transit": 30, "fan": 20, "ring": 35, "structuring": 25, "spike": 15, "account_age": 10,
+           "chain": 40,
            "propagation": 15}
 
 # Правило «транзит»
@@ -60,11 +61,13 @@ TRANSIT_STRENGTH_AT_MIN_SHARE = 0.5  # сила на этой доле; при �
 TRANSIT_FAST_HOURS = 6  # если деньги лежали меньше, добавляем бонус к силе
 TRANSIT_FAST_BONUS = 0.1
 TRANSIT_MIN_INCOMING = 3  # меньше входящих переводов: счёт не проверяем
+TRANSIT_YOUNG_MIN_INCOMING = 1  # новому по возрасту счёту хватает и одного: своей обычной жизни у него ещё нет
 TRANSIT_MIN_AMOUNT_KZT = 200_000  # меньше сумма входящих: счёт не проверяем
 
 # Правило «вееры»
 FAN_WINDOW_DAYS = 7
 FAN_MIN_COUNTERPARTIES = 20  # столько разных отправителей или получателей за окно
+FAN_YOUNG_MIN_SENDERS = 8  # для нового по возрасту счёта: столько людей сразу ему обычно не платят
 FAN_FULL_COUNTERPARTIES = 50  # с этого числа сила максимальная
 FAN_STRENGTH_AT_MIN = 0.5  # доля от максимальной силы на нижнем пороге
 FAN_SINGLE_MAX_STRENGTH = 0.5  # максимум для веера в одну сторону; у сбора-раздачи 1.0
@@ -77,6 +80,17 @@ FAN_REGULAR_SHARE = 0.8  # такой доле получателей платя
 
 HUB_WINDOW_DAYS = 30
 HUB_MIN_COUNTERPARTIES = 100  # за это окно; вероятно, магазин или банкомат
+
+# Правило «цепочка»: сумма быстро прошла через несколько счетов подряд
+CHAIN_MIN_TRANSFERS = 3  # два перевода подряд бывают и у обычных людей
+CHAIN_FULL_TRANSFERS = 4  # с этого числа сила максимальная
+CHAIN_STRENGTH_AT_MIN = 0.75
+CHAIN_HOP_HOURS = 6  # столько деньги могут лежать на одном счёте
+CHAIN_MIN_AMOUNT_KZT = 200_000  # переводы меньше не смотрим
+CHAIN_MIN_RETAINED_SHARE = 0.85  # на каждом шаге дальше ушла хотя бы такая доля: остальное похоже на комиссию
+CHAIN_MAX_GROWTH = 1.01  # запас на пересчёт валют
+CHAIN_MAX_TRANSFERS = 10  # длиннее делим на части
+CHAIN_MAX_CANDIDATES = 50  # столько следующих переводов проверяем на каждом шаге, чтобы сервер не завис
 
 # Правило «кольцо»
 RING_MIN_LENGTH = 3  # два счёта — это чаще всего возврат долга
@@ -116,6 +130,12 @@ AGE_FULL_AMOUNT_KZT = 5_000_000  # с этой суммы сила максим�
 AGE_STRENGTH_AT_MIN = 0.5  # сила на нижнем пороге
 AGE_PROOF_SHARE = 0.8  # доказательства: самые крупные переводы, которые вместе дают такую долю суммы
 
+# Возраст счёта из необязательной колонки sender_account_age_days
+AGE_COLUMN = "sender_account_age_days"
+AGE_YOUNG_DAYS = 30  # до этого возраста счёт новый
+AGE_YOUNG_MIN_AMOUNT_KZT = 200_000  # возраст известен точно, поэтому сумма меньше, чем когда о нём только догадываемся
+AGE_YOUNG_FULL_AMOUNT_KZT = 1_000_000  # с этой суммы сила максимальная
+
 # Правило «рост оборота»
 SPIKE_WEEK_DAYS = 7
 SPIKE_MIN_RATIO = 5  # во столько раз оборот недели больше среднего за прошлые недели
@@ -126,7 +146,7 @@ SPIKE_MIN_PAST_WEEKS = 2  # прошлых недель с операциями;
 
 # Общая оценка
 SCORE_GROUPS = {  # правила одной группы замечают одно и то же, поэтому бонус даём за группы
-    "movement": ("transit", "fan"),
+    "movement": ("chain", "transit", "fan"),
     "structure": ("ring",),
     "amounts": ("structuring",),
     "behavior": ("account_age", "spike"),
