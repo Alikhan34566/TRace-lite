@@ -6,7 +6,7 @@ import json
 import mimetypes
 import os
 import re
-from collections import Counter
+from collections import defaultdict, deque
 from contextlib import contextmanager
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
@@ -52,7 +52,8 @@ mimetypes.add_type("font/woff2", ".woff2")
 app.mount("/static", StaticFiles(directory=FRONTEND))
 upload_lock = Lock()  # файлы считаем по одному: иначе данные двух загрузок могли бы перемешаться
 upload_slots = BoundedSemaphore(UPLOADS_AT_ONCE)
-hits = Counter()  # (минута, адрес, вид запроса) -> сколько запросов
+hits = defaultdict(deque)  # (адрес, вид запроса) -> время пропущенных запросов за последние 60 секунд
+swept_at = 0.0  # когда последний раз выбрасывали адреса, которые давно не заходили
 
 
 def client_address(request):
@@ -69,20 +70,29 @@ def from_other_site(request):
 
 
 def too_many(request):
-    """Считает запрос и говорит, исчерпал ли адрес лимит этой минуты."""
-    address = client_address(request)
-    # shortcut: минуты отсчитываются по часам, на их стыке пройдёт двойной лимит; скользящее окно, если станет мешать
-    minute, path = int(monotonic() // 60), request.url.path
+    """Считает запрос и говорит, исчерпал ли адрес лимит за последние 60 секунд.
+
+    Окно скользящее: на стыке минут двойной лимит не пройдёт.
+    """
+    global swept_at
+    address, now, path = client_address(request), monotonic(), request.url.path
     if path == "/api/upload":
         kind, limit = "upload", UPLOADS_PER_MINUTE
     elif path.startswith("/api/accounts/") and path.endswith("/explain"):
         kind, limit = "explain", EXPLAINS_PER_MINUTE
     else:
         kind, limit = "other", REQUESTS_PER_MINUTE
-    if hits and next(iter(hits))[0] != minute:
-        hits.clear()
-    hits[minute, address, kind] += 1
-    return hits[minute, address, kind] > limit
+    if now - swept_at >= 60:  # иначе адреса, которые зашли раз и ушли, копились бы в памяти
+        for key in [key for key, times in hits.items() if not times or times[-1] <= now - 60]:
+            del hits[key]
+        swept_at = now
+    times = hits[address, kind]
+    while times and times[0] <= now - 60:
+        times.popleft()
+    if len(times) >= limit:
+        return True
+    times.append(now)  # отказы не храним: тогда очередь не длиннее лимита, даже если адрес шлёт тысячи запросов
+    return False
 
 
 async def refuse(request, status, code, headers=None, **details):

@@ -333,6 +333,15 @@ class HttpTest(unittest.TestCase):
             now.return_value = 60
             self.assertEqual(self.ask("upload", text)[0], 200)
 
+    def test_minute_boundary_does_not_double_the_limit(self):
+        # Раньше счётчик обнулялся со сменой минуты: 3 запроса в конце минуты и 3 в начале следующей проходили
+        with mock.patch("backend.main.monotonic", return_value=59) as now, mock.patch("backend.main.REQUESTS_PER_MINUTE", 3):
+            self.assertEqual([self.ask("summary")[0] for _ in range(3)], [400] * 3)
+            now.return_value = 61
+            self.assertEqual(self.ask("summary")[0], 429)
+            now.return_value = 119  # через 60 секунд первые три вышли из окна
+            self.assertEqual(self.ask("summary")[0], 400)
+
     def test_other_requests_are_limited_too(self):
         with mock.patch("backend.main.monotonic", return_value=0), mock.patch("backend.main.REQUESTS_PER_MINUTE", 3):
             self.assertEqual([self.ask("summary")[0] for _ in range(4)], [400, 400, 400, 429])
