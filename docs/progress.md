@@ -8,6 +8,8 @@
 
 **Отчёт для ревью «Показать путь»: `docs/path-report.md`.**
 
+**Отчёт для ревью метрик качества: `docs/quality-report.md`.**
+
 Новой сессии: прочитай этот файл, `docs/design-report.md` и `CLAUDE.md`. Из `docs/plan.md` бери только нужный раздел. Сам `docs/plan.md` не меняй.
 
 ## Путь данных
