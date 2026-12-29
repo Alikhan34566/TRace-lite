@@ -38,6 +38,7 @@ SHARES = re.compile(r"\b(?:половин\w*|вполовину|вдвое|вт�
 RU_ENDS = re.compile(r"заверш|законч|верну|возвра|начал(?:ся|ось|ась|ись)|начина")
 KZ_ENDS = re.compile(r"бастал|аяқтал|оралд|қайтып")
 RING = re.compile(r"кольц|\bкруг(?:а|у|ом|е)?\b|тұйық")
+GATHER = re.compile(r"сбор|собра|собир|разда|веер|жина|тарат|желпуіш")
 LIKE = re.compile(r"похож|напомина|ұқса")  # фраза с выводом, на какую схему это похоже
 NEAR = 60  # знаков от глагола до счёта
 
@@ -161,6 +162,19 @@ def wrong_ring_end(text, start, names, lang):
     return False
 
 
+def wrong_gathering(text, lang):
+    """Сбор-раздача названа другой схемой. Название по-русски стоит после «похоже», по-казахски перед «ұқсайды».
+
+    Всё предложение не годится: «собрали и раздали, что похоже на транзит».
+    """
+    for part in map(str.casefold, sentences(text)):
+        for like in LIKE.finditer(part):
+            named = part[like.end():] if lang == "ru" else part[:like.start()].rpartition(",")[2]
+            if not GATHER.search(named):
+                return True
+    return False
+
+
 def right_language(text, lang):
     letters = [char for char in text.casefold() if char.isalpha()]
     if sum("а" <= char <= "я" or char == "ё" or char in KZ_LETTERS for char in letters) < 0.8 * len(letters):
@@ -240,6 +254,8 @@ def problem(text, facts, lang):
         return "language"
     if "position" not in facts and RING.search(low):
         return "wrong scheme"
+    if "position" not in facts and facts["steps"] and wrong_gathering(text, lang):
+        return "wrong scheme"  # транзит у дропа тоже есть, но это только часть сбора-раздачи
     if "position" in facts and any(LIKE.search(part) and not RING.search(part) for part in map(str.casefold, sentences(text))):
         return "wrong scheme"  # у счёта в кольце есть и транзит, но главная схема кольцо
     if "position" in facts and wrong_ring_end(text, facts["position"]["start"], names, lang):

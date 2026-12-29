@@ -430,7 +430,15 @@ class CheckTest(unittest.TestCase):
         self.rejected("wrong scheme", "Бұл транзитке ұқсайды", check=self.kz)
         self.accepted("Похоже на кольцо и транзит", "Счёт похож на звено круга")
         self.accepted("Бұл тұйық тізбекке ұқсайды", check=self.kz)
-        self.accepted("Похоже на транзит", facts=self.drop)
+
+    def test_gathering_is_what_the_answer_concludes(self):
+        # Настоящая Gemini: «собрали от многих и раздали получателям, что похоже на транзит», а программа нашла сбор-раздачу
+        drop_kz = build_facts(self.demo, "ACC79130", "kz")
+        self.rejected("wrong scheme", "Похоже на транзит", "Это напоминает дробление", facts=self.drop)
+        self.rejected("wrong scheme", "Бұл транзитке ұқсайды", facts=drop_kz, check=self.kz)
+        self.rejected("wrong scheme", "Деньги собрали от многих отправителей и раздали получателям, что похоже на транзит", facts=self.drop)
+        self.accepted("Похоже на сбор и быструю раздачу", "Похоже на веер и транзит", facts=self.drop)
+        self.accepted("Бұл ақшаны жинап, тез таратуға ұқсайды", facts=drop_kz, check=self.kz)
 
     def test_ring_is_named_only_where_it_exists(self):
         self.rejected("wrong scheme", "Кольцо начинается и заканчивается здесь", "Деньги прошли по кругу", facts=self.drop)
@@ -491,6 +499,14 @@ class ExplainTest(unittest.TestCase):
 
     def test_good_answer_is_shown_with_its_source(self):
         self.assertEqual(self.explain(), {"text": self.GOOD.replace("①–⑤", "①②③④⑤"), "steps_used": [1, 2, 3, 4, 5], "source": "gemini"})
+
+    def test_llm_is_told_the_scheme_in_its_own_language(self):
+        # Казахский пример в русском промпте Gemini переписывала прямо в русский текст
+        for account, lang, ending in (("ACC79130", "ru", "Похоже на сбор и быструю раздачу"), ("ACC79130", "kz", "тез таратуға ұқсайды"),
+                                      ("ACC72141", "ru", "Похоже на кольцо"), ("ACC72141", "kz", "тұйық тізбекке ұқсайды")):
+            rules = prompt(build_facts(self.demo, account, lang), lang)[0]["content"]
+            self.assertIn(ending, rules)
+            self.assertNotIn("{", rules)
 
     def test_transfer_numbers_never_go_to_the_llm(self):
         for account in ("ACC72141", "ACC79130"):

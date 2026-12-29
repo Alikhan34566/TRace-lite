@@ -26,8 +26,10 @@ def evaluate(data, labels_data):
 
 
 def percent(value):
-    """Округляет как экран: половину вверх."""
-    return "—" if value is None else f"{int(value * 1000 + 0.5) / 10:g}%".replace(".", ",")
+    """Округляет как экран: половину вверх, а 100% только когда ошибок нет совсем."""
+    if value is None:
+        return "—"
+    return "100%" if value == 1 else f"{min(int(value * 1000 + 0.5) / 10, 99.9):g}%".replace(".", ",")
 
 
 def main():

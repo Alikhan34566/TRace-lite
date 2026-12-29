@@ -17,8 +17,8 @@ class EvaluateTest(unittest.TestCase):
 
     def test_percent_is_the_same_as_on_the_screen(self):
         # Те же числа в tests/js/format.test.mjs
-        self.assertEqual([percent(value) for value in (None, 0, 1 / 16, 5 / 9, 299 / 300, 1)],
-                         ["—", "0%", "6,3%", "55,6%", "99,7%", "100%"])
+        self.assertEqual([percent(value) for value in (None, 0, 1 / 16, 5 / 9, 299 / 300, 4999 / 5000, 1)],
+                         ["—", "0%", "6,3%", "55,6%", "99,7%", "99,9%", "100%"])
 
     def test_wrong_files_give_a_short_message(self):
         for path, words in ((DATA / "answers.csv", "missing_columns"), (DATA / "no_such_file.csv", "no_such_file.csv")):

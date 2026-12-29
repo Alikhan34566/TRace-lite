@@ -10,7 +10,8 @@ export function number(value) {
 
 export const money = (value, currency = "₸") => number(value) + SPACE + currency;
 
-export const percent = (share) => (share === null ? "—" : `${number(Math.round(share * 1000) / 10)}%`);
+/** 100% только когда ошибок нет совсем: иначе 4999 из 5000 выглядело бы как «все». Так же округляет tools/evaluate.py. */
+export const percent = (share) => (share === null ? "—" : `${share < 1 ? number(Math.min(Math.round(share * 1000) / 10, 99.9)) : 100}%`);
 
 /** «2026-11-01 08:04:07» → «01.11.2026 08:04». Ровно полночь значит, что времени в файле нет. */
 export function dateText(value) {
