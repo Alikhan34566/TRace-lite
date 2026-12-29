@@ -17,6 +17,7 @@ import { drawUpload, errorText, setUpUpload } from "./upload.js";
 const WAIT_MS = 250; // ползунок остановился
 const state = { filter: "all", accounts: [], summary: null, startThreshold: null, card: null, trail: null };
 let problem = null, again = null, opening = 0, moving = 0;
+let lastOpen = null, lastLang = null, opens = 0; // что ещё в пути: этого ждёт отчёт
 
 /** Файл ещё на сервере: с экрана загрузки можно вернуться к счетам. */
 function allowBack(can) { $("back").hidden = !can; }
@@ -98,7 +99,8 @@ async function openMain() {
 
 function openAccount(account) {
   const mine = ++opening;
-  return attempt(async () => {
+  opens += 1;
+  return lastOpen = attempt(async () => {
     let card, trail;
     try {
       [card, trail] = await Promise.all([getAccount(account), getTrail(account)]);
@@ -121,7 +123,18 @@ function openAccount(account) {
     loadExplanation(card.account, trail.steps.length || card.reasons.filter((reason) => reason.tx_ids.length).length); // не ждём: LLM отвечает секунды
     $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
-  });
+  }).finally(() => { opens -= 1; });
+}
+
+/** Ждёт счёт и язык, которые ещё в пути: отчёт нужен о том, что выбрали. false: новый счёт так и не открылся. */
+async function ready() {
+  const was = state.card, waiting = opens > 0;
+  for (let account, language; account !== lastOpen || language !== lastLang;) {
+    [account, language] = [lastOpen, lastLang];
+    await account;
+    await language;
+  }
+  return Boolean(state.card) && !(waiting && state.card === was);
 }
 
 function closeAccount() {
@@ -260,11 +273,13 @@ $("quality").addEventListener("click", ({ target }) => {
   openAccount(account);
 });
 $("reset").addEventListener("click", () => setThreshold(state.startThreshold, 0));
-$("report-pdf").addEventListener("click", () => printReport(() => state, () => {
+$("report-pdf").addEventListener("click", () => printReport(ready, () => state, () => {
   stopPath();
   drawDossier(state.card, state.summary.threshold); // цифры и строки могли ещё появляться
 }));
-$("report-csv").addEventListener("click", () => attempt(() => saveCsv(state.card.account)));
+$("report-csv").addEventListener("click", async () => {
+  if (await ready()) attempt(() => saveCsv(state.card.account));
+});
 $("command-input").addEventListener("input", () => commandError());
 $("command").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -273,7 +288,7 @@ $("command").addEventListener("submit", (event) => {
 });
 $("new-file").addEventListener("click", () => { stopPath(); allowBack(true); drawUpload({ part: "start" }); show("upload"); });
 $("back").addEventListener("click", goBack);
-for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => attempt(() => useLang(button.dataset.lang)));
+for (const button of document.querySelectorAll("[data-lang]")) button.addEventListener("click", () => { lastLang = attempt(() => useLang(button.dataset.lang)); });
 for (const button of document.querySelectorAll(".retry")) button.addEventListener("click", () => attempt(again));
 
 await attempt(start);

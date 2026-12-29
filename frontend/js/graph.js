@@ -344,18 +344,22 @@ export function hintEdges(step) {
   if (step && !showing) cy?.edges(`[step = ${step}]`).addClass("hinted"); // во время показа горит только его шаг
 }
 
+export const isFiltered = () => hiddenRoles.size > 0;
+
 /** Граф картинкой на белом фоне. Цвета берутся из tokens.css, поэтому на миг включаем там светлые: экран моргнуть не успевает. */
 export function picture() {
   stopTrail();
   cy.edges().removeStyle("opacity line-dash-offset"); // граф мог ещё появляться
   const root = document.documentElement;
   root.classList.add("paper");
-  const outline = { selector: "node[!group]", style: { "border-width": 1.5, "border-color": css("--label") } }; // светлый узел на белом без неё не виден
-  cy.style().fromJson([...style(), outline]).update();
-  const image = cy.png({ full: true, scale: 2, bg: css("--bg") });
-  root.classList.remove("paper");
-  cy.style().fromJson(style()).update();
-  return image;
+  try {
+    const outline = { selector: "node[!group]", style: { "border-width": 1.5, "border-color": css("--label") } }; // светлый узел на белом без неё не виден
+    cy.style().fromJson([...style(), outline]).update();
+    return cy.png({ full: true, scale: 2, bg: css("--bg") });
+  } finally { // картинка не вышла: экран не должен остаться белым
+    root.classList.remove("paper");
+    cy.style().fromJson(style()).update();
+  }
 }
 
 const pathOf = (line) => {

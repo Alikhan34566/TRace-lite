@@ -3,7 +3,7 @@ import { getReport } from "./api.js";
 import { $, el } from "./dom.js";
 import { evidence, explained } from "./explain.js";
 import { stepCaption } from "./format.js";
-import { asProof, picture, proofTitle, transferRows, transfersNote } from "./graph.js";
+import { asProof, isFiltered, picture, proofTitle, transferRows, transfersNote } from "./graph.js";
 import { lang, t } from "./i18n.js";
 
 let busy = false;
@@ -43,10 +43,11 @@ async function print({ card, trail }) {
     el("p", "", t("report/date", { date: new Date().toLocaleString("ru", { dateStyle: "short", timeStyle: "short" }) })), risk,
     part("ui/reasons", copy("reasons"), ...($("extras-block").hidden ? [] : [copy("extras")]), copy("capped")),
     part("ui/summary", copy("flow"), copy("summary")),
-    part("report/graph", image, copy("legend")),
+    part("report/graph", image, copy("legend"), copy("trail-note"), ...(isFiltered() ? [el("p", "note", t("report/filtered"))] : [])),
     ...(trail.steps.length ? [part("report/steps", ...trail.steps.map((step) => el("p", "", stepCaption(step))))] : []),
     part("ui/explanation", ...explanation()),
     ...(evidence.length ? [part("report/transfers", ...evidence.flatMap(proofTable))] : []),
+    ...($("explain-error").hidden ? [] : [part("report/transfers", el("p", "", t("report/no_transfers")))]), // приходят тем же ответом
     el("p", "report-mark", t("report/synthetic")),
   );
   await image.decode(); // иначе окно печати откроется раньше, чем появится картинка
@@ -60,19 +61,26 @@ async function print({ card, trail }) {
   window.print();
 }
 
-/** now() отдаёт открытый счёт. prepare() готовит экран: останавливает анимации. */
-export async function printReport(now, prepare) {
+/** ready() ждёт счёт и язык, которые ещё грузятся. now() отдаёт открытый счёт. prepare() готовит экран: останавливает анимации. */
+export async function printReport(ready, now, prepare) {
   if (busy) return;
   busy = true;
-  const { card } = now();
+  let status = "";
   try {
     $("report-status").textContent = t("report/preparing");
+    if (!(await ready())) return;
+    const { card } = now();
     await explained();
-    if (now().card !== card) return; // пока ждали, счёт сменили или закрыли
+    if (!(await ready())) return;
+    await explained(); // пока ждали, могли сменить язык
+    if (now().card !== card) return; // или счёт
     prepare();
     await print(now());
+  } catch (error) {
+    status = t("report/failed");
+    throw error; // подробности остаются в консоли
   } finally {
-    $("report-status").textContent = "";
+    $("report-status").textContent = status;
     busy = false;
   }
 }
