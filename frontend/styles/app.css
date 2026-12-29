@@ -212,6 +212,9 @@ th { position: sticky; top: 0; background: var(--bg); text-align: left; }
 th, td { padding: 5px var(--s4); border-bottom: 1px solid var(--line); }
 td { font: 500 var(--size-data)/1.4 var(--mono); }
 .num { text-align: right; }
+.transfers:not(.proof) .proof-only { display: none; }
+.proof :is(th, td) { padding-inline: var(--s2); }
+.proof :is(th, td):first-child { padding-left: var(--s4); }
 .transfers .note { padding: var(--s2) var(--s4); }
 
 /* 3 Досье */
@@ -241,9 +244,15 @@ td { font: 500 var(--size-data)/1.4 var(--mono); }
 .step-mark:is(.hinted, .playing) { outline: 1px solid var(--text); outline-offset: 1px; }
 #explain .caption { color: var(--label); }
 #explain-note { text-wrap: balance; }
-.explain-wait { min-height: calc(var(--row) * 10); padding-top: var(--s4); animation: wait 0s 0.15s backwards; } /* быстрый ответ: полосы не успевают мелькнуть. Высота как у готового текста: «Причины» ниже не прыгают */
+.explain-wait { min-height: calc(var(--row) * (12 + var(--lines, 0))); padding-top: var(--s4); animation: wait 0s 0.15s backwards; } /* быстрый ответ: полосы не успевают мелькнуть. Высота как у готового текста: «Причины» ниже не прыгают */
 .explain-wait i { display: block; height: 10px; margin-bottom: var(--s3); background: var(--selected); }
 .explain-wait i:nth-child(3) { width: 60%; }
+.evidence { margin-top: var(--s4); }
+.evidence-row { display: flex; align-items: center; gap: var(--s2); width: 100%; height: var(--row); padding: 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: 500 var(--size-data)/1 var(--mono); text-align: left; white-space: nowrap; }
+.evidence-row:hover { background: var(--guide); }
+.evidence-row > * { flex: none; }
+.evidence-row .ids { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; text-decoration: underline; text-underline-offset: 4px; }
+.step-number { display: grid; place-items: center; min-width: 17px; height: 20px; background: var(--text); color: var(--bg); font-size: var(--size-label); }
 @keyframes wait { from { visibility: hidden; } }
 
 /* Цифры одной ширины. Стоит после правил с font: оно сбрасывает эту настройку */

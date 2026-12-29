@@ -7,7 +7,7 @@ from pathlib import Path
 from backend.graph import build_graph
 from backend.loader import load_csv
 from backend.scoring import run_rules, score_accounts
-from backend.trail import trail
+from backend.trail import find_evidence, trail
 
 DEMO = Path(__file__).resolve().parent.parent / "data" / "demo.csv"
 HEADER = "tx_id,timestamp,from_account,to_account,amount"
@@ -146,6 +146,47 @@ class SmallTrailTest(unittest.TestCase):
         [edge] = trail(*scored(data), "A")["edges"]
         self.assertEqual(edge["total_kzt"], 5250)
         self.assertEqual(edge["transfers"], [{"tx_id": "1", "timestamp": "2026-11-01 10:00:00", "amount": 10.5, "currency": "USD"}])
+
+
+class EvidenceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.table, cls.graph, cls.cards = scored(DEMO.read_bytes())
+        cls.by_id = cls.table.set_index("tx_id")
+
+    def evidence(self, account):
+        found = find_evidence(self.table, self.cards[account]["reasons"], account)
+        json.dumps(found)
+        for one in found:
+            self.assertEqual(len(one["tx_ids"]), len(set(one["tx_ids"])))
+            self.assertTrue(self.by_id.loc[one["tx_ids"], "timestamp"].is_monotonic_increasing)
+        return found
+
+    def test_steps_have_their_own_transfers(self):
+        for account in ("ACC72141", "ACC16545", "ACC79130"):
+            steps, found = trail(self.table, self.graph, self.cards, account)["steps"], self.evidence(account)
+            self.assertEqual([one["step"] for one in found], [step["step"] for step in steps])
+            for step, one in zip(steps, found):
+                rows_of = self.by_id.loc[one["tx_ids"]]
+                self.assertEqual(round(rows_of["amount_kzt"].sum()), step["amount_kzt"])
+                for side, many in (("from", "senders"), ("to", "receivers")):
+                    names = set(rows_of[f"{side}_account"])
+                    if side in step:
+                        self.assertEqual(names, {step[side]})
+                    else:
+                        self.assertEqual(len(names), step[many])
+
+    def test_no_steps_means_transfers_of_the_reasons(self):
+        # У ACC28017 есть ещё нижняя граница, у ACC69617 бонус: переводов у них нет, строк тоже
+        self.assertEqual([(one["rule"], len(one["tx_ids"])) for one in self.evidence("ACC28017")], [("structuring", 9)])
+        self.assertEqual({one["rule"] for one in self.evidence("ACC69617")}, {"spike", "fan"})
+        self.assertEqual([one["rule"] for one in self.evidence("ACC71483")], ["propagation"])
+        self.assertEqual(self.evidence("ACC96277"), [])
+
+    def test_order_repeats_and_strange_numbers(self):
+        table, *_ = load_csv(rows("late,2026-11-03 10:00:00,A,B,10", "early,2026-11-01 10:00:00,A,B,10"))
+        reasons = fake_card("spike", ["late", "early", "late", "nothing"])["reasons"]
+        self.assertEqual(find_evidence(table, reasons, "A"), [{"rule": "spike", "tx_ids": ["early", "late"]}])
 
 
 if __name__ == "__main__":

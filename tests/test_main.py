@@ -18,6 +18,7 @@ from fastapi import Request as HttpRequest, UploadFile
 
 from backend import main, sessions
 from backend.config import SCORE_GROUPS
+from backend.llm import NoAnswer
 from backend.loader import LoadError
 from backend.main import COOKIE, I18N, app
 from backend.rules.account_age import find_account_age
@@ -659,9 +660,34 @@ class HttpTest(unittest.TestCase):
         self.ask("upload", self.RING)
         for lang, word in (("ru", "Похоже на кольцо"), ("kz", "тұйық тізбекке ұқсайды")):
             answer = self.explain(lang=lang)
-            self.assertEqual((set(answer), answer["source"], answer["steps_used"]), ({"text", "steps_used", "source"}, "template", [1, 2, 3]))
+            self.assertEqual((set(answer), answer["source"], answer["steps_used"]), ({"text", "steps_used", "source", "evidence"}, "template", [1, 2, 3]))
             self.assertIn(word, answer["text"])
         self.assertEqual(json.loads(self.ask("accounts/ACC10000/explain")[1]), self.explain())  # язык по умолчанию
+
+    EVIDENCE = [{"step": n + 1, "tx_ids": [str(n)]} for n in range(3)]
+
+    def test_evidence_does_not_depend_on_who_explains(self):
+        good = "Деньги прошли по кругу из 3 счетов. Счёт ACC10000 требует проверки."
+        for silent, source in (((), "gemini"), (("gemini",), "groq"), (("gemini", "groq"), "template")):
+            def ask(provider, messages):
+                if provider in silent:
+                    raise NoAnswer("timeout")
+                return good
+            with self.subTest(source), mock.patch("backend.explain.ask", side_effect=ask) as spy:
+                self.ask("upload", self.RING)
+                fresh, cached = self.explain(), self.explain()
+                self.assertEqual((fresh["source"], fresh["evidence"]), (source, self.EVIDENCE))
+                self.assertEqual((cached, spy.call_count), (fresh, len(silent) + (source != "template")))
+
+    def test_evidence_belongs_to_own_file(self):
+        other = build_opener(HTTPCookieProcessor())
+        self.ask("upload", self.RING)
+        self.assertEqual(self.explain()["evidence"], self.EVIDENCE)
+        self.ask("upload", self.RING.replace("2026-11-0", "2026-12-0").replace("\n0,", "\nX0,"), browser=other)
+        self.assertEqual(self.explain()["evidence"], self.EVIDENCE)  # чужая загрузка ничего не меняет
+        self.assertEqual(json.loads(self.ask("accounts/ACC10000/explain", browser=other)[1])["evidence"][0]["tx_ids"], ["X0"])
+        self.ask("upload", "tx_id,timestamp,from_account,to_account,amount\n9,2026-11-01,ACC10000,B,10")
+        self.assertEqual(self.explain()["evidence"], [])  # новый файл: тот же счёт, старых ссылок нет
 
     def test_explanation_errors(self):
         self.assert_error(self.ask("accounts/ACC10000/explain"), "no_file")

@@ -161,7 +161,7 @@
           </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th data-i18n="ui/date"></th><th class="num" data-i18n="ui/amount"></th></tr></thead>
+              <thead><tr><th class="proof-only">tx_id</th><th data-i18n="ui/date"></th><th class="proof-only" data-i18n="ui/from"></th><th class="proof-only" data-i18n="ui/to"></th><th class="num" data-i18n="ui/amount"></th></tr></thead>
               <tbody id="transfers-rows"></tbody>
             </table>
           </div>
@@ -190,6 +190,10 @@
           <p id="explain-text" class="explain-text" aria-live="polite" hidden></p>
           <p id="explain-source" class="caption" hidden></p>
           <p id="explain-note" class="small" data-i18n="ui/explain_note" hidden></p>
+          <div id="evidence" class="evidence" hidden>
+            <h3 data-i18n="ui/evidence"></h3>
+            <div id="evidence-rows"></div>
+          </div>
           <div id="explain-error" role="alert" hidden>
             <p id="explain-error-text" class="explain-text"></p>
             <button type="button" id="explain-retry" class="link" data-i18n="ui/retry"></button>

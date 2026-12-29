@@ -6,13 +6,14 @@ import { lang, t } from "./i18n.js";
 import { errorText } from "./upload.js";
 
 const NAMES = { gemini: "Gemini", groq: "Groq" };
-let account = null, asked = 0, playing = null;
+let account = null, asked = 0, playing = null, evidence = [];
 
 /** Виден один вид блока: wait, text или error. */
 function show(view) {
   $("explain-wait").hidden = view !== "wait";
   for (const id of ["explain-text", "explain-source", "explain-note"]) $(id).hidden = view !== "text";
   $("explain-error").hidden = view !== "error";
+  $("evidence").hidden = view !== "text" || !evidence.length;
 }
 
 function stepMark(step) {
@@ -41,15 +42,30 @@ function pieces(parts) {
   return nodes;
 }
 
-function draw({ text, steps_used, source }) {
+/** «① TX10234, TX10235 · ещё 3»: до двух номеров, остальные в таблице. */
+function evidenceRow({ step, rule, tx_ids }, n) {
+  const row = el("button", "evidence-row"), ids = tx_ids.slice(0, 2).join(", "), more = tx_ids.length - 2;
+  row.type = "button";
+  row.dataset.evidence = n;
+  row.append(step ? el("b", "step-number", step) : el("b", "", t(`rule_names/${rule}`)), el("span", "ids", ids));
+  if (more > 0) row.append(el("span", "", `· ${t("ui/more_accounts", { size: more })}`));
+  if (step) row.setAttribute("aria-label", `${t("ui/step", { step })}: ${[...row.childNodes].slice(1).map((part) => part.textContent).join(" ")}`);
+  return row;
+}
+
+function draw({ text, steps_used, source, evidence: found }) {
+  evidence = found;
+  $("evidence-rows").replaceChildren(...evidence.map(evidenceRow));
   $("explain-text").replaceChildren(...pieces(splitSteps(text, steps_used)));
   $("explain-source").textContent = t("ui/explain_source", { source: NAMES[source] ?? t("ui/explain_template") });
   show("text");
   markStep(playing); // текст пришёл посреди показа пути
 }
 
-export async function loadExplanation(next) {
+/** lines: сколько будет строк в «Основании». Держим под них место, иначе «Причины» прыгнут, когда придёт текст. */
+export async function loadExplanation(next, lines) {
   account = next;
+  if (lines !== undefined) $("explain-wait").style.setProperty("--lines", lines);
   const mine = ++asked;
   show("wait");
   let answer;
@@ -67,7 +83,9 @@ export async function loadExplanation(next) {
 export function clearExplanation() {
   account = null;
   asked += 1;
+  evidence = [];
   $("explain-text").replaceChildren();
+  $("evidence-rows").replaceChildren();
 }
 
 /** Стрелка под мышью: плашки её шага в тексте. Во время показа пути молчит: рамка там значит «идёт этот шаг». */
@@ -83,11 +101,19 @@ export function markStep(step) {
   for (const mark of $("explain-text").querySelectorAll("button")) mark.classList.toggle("playing", Number(mark.dataset.step) === step);
 }
 
-/** onStep(номер или null): мышь или фокус на плашке. */
-export function setUpExplanation(onStep) {
+/** onStep(номер или null): мышь или фокус на плашке. onEvidence(запись): открыть её переводы. */
+export function setUpExplanation(onStep, onEvidence) {
   const point = ({ target }) => { const step = Number(target.dataset.step) || null; hintStep(step); onStep(step); };
   const leave = () => { hintStep(null); onStep(null); };
   for (const name of ["mouseover", "focusin"]) $("explain-text").addEventListener(name, point);
   for (const name of ["mouseleave", "focusout"]) $("explain-text").addEventListener(name, leave);
+  $("explain-text").addEventListener("click", ({ target }) => {
+    const found = evidence.find(({ step }) => step === Number(target.dataset.step));
+    if (found) onEvidence(found);
+  });
+  $("evidence-rows").addEventListener("click", ({ target }) => {
+    const row = target.closest("button");
+    if (row) onEvidence(evidence[row.dataset.evidence]);
+  });
   $("explain-retry").addEventListener("click", () => loadExplanation(account));
 }

@@ -76,6 +76,20 @@ def find_steps(table, reasons, account):
     return []
 
 
+def find_evidence(table, reasons, account):
+    """Переводы, на которых стоит объяснение: по шагам, а без шагов по причинам. У надбавок своих переводов нет."""
+    ids, proof = {reason["rule"]: reason["tx_ids"] for reason in reasons}, table["tx_id"].isin
+    steps = find_steps(table, reasons, account)
+    if not steps:
+        groups = [({"rule": rule}, proof(tx_ids)) for rule, tx_ids in ids.items()]
+    elif "ring" in ids:
+        groups = [({"step": step["step"]}, proof([tx_id])) for step, tx_id in zip(steps, ids["ring"])]
+    else:
+        fan, incoming = proof(ids["fan"]), table["to_account"] == account
+        groups = [({"step": 1}, fan & incoming), ({"step": 2}, fan & ~incoming)]
+    return [{**name, "tx_ids": by_time(table[rows])["tx_id"].tolist()} for name, rows in groups if rows.any()]
+
+
 def trail(table, graph, cards, account):
     """Переводы, за которые счёт получил баллы. Большой след обрезаем по сумме и говорим, сколько счетов скрыто."""
     reasons = cards[account]["reasons"]

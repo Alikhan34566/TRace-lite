@@ -4,7 +4,7 @@ import { $ } from "./dom.js";
 import { drawDossier } from "./dossier.js";
 import { clearExplanation, hintStep, loadExplanation, setUpExplanation } from "./explain.js";
 import { isExtra, reasonParts } from "./format.js";
-import { closeRoles, closeTransfers, drawTrail, hintEdges, nextTransfers, redrawTrail, setUpGraph } from "./graph.js";
+import { closeRoles, closeTransfers, drawTrail, hintEdges, nextTransfers, openEvidence, redrawTrail, setUpGraph } from "./graph.js";
 import { savedLang, setLang, t } from "./i18n.js";
 import { cursorAccount, drawList, markOpened, stepCursor } from "./list.js";
 import { remember, wasLoaded } from "./memory.js";
@@ -117,7 +117,7 @@ function openAccount(account) {
     drawLead();
     drawTrail(trail, card.reasons.length > 0, card.summary.counterparties);
     setSteps(trail.steps);
-    loadExplanation(card.account); // не ждём: LLM отвечает секунды
+    loadExplanation(card.account, trail.steps.length || card.reasons.filter((reason) => reason.tx_ids.length).length); // не ждём: LLM отвечает секунды
     $("opened").textContent = `${card.account}, ${card.score}, ${$("card-level").textContent}`; // слышно в программе чтения с экрана
     if (document.activeElement === $("command-input")) $("list").focus(); // дальше снова работают стрелки
   });
@@ -230,7 +230,7 @@ function onKey(event) {
 setUpUpload(() => attempt(openMain));
 setUpGraph(openAccount, hintStep, stopPath);
 $("path").addEventListener("click", togglePath);
-setUpExplanation(hintEdges);
+setUpExplanation(hintEdges, openEvidence);
 addEventListener("keydown", onKey);
 $("list").addEventListener("click", ({ target }) => {
   const row = target.closest("li");

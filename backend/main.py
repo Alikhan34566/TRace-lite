@@ -33,7 +33,7 @@ from backend.loader import LoadError, load_csv, load_labels
 from backend.metrics import measure
 from backend.scoring import run_rules, score_accounts
 from backend.sessions import Session
-from backend.trail import trail
+from backend.trail import find_evidence, trail
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 I18N = FRONTEND / "i18n"
@@ -320,10 +320,14 @@ def find_account(session, name):
 
 @app.get("/api/accounts/{account_id:path}/explain")  # выше карточки счёта: её адрес забрал бы и этот
 def account_explanation(session: Loaded, account_id: str, lang: str = "ru"):
-    """Объяснение словами: текст, номера шагов в нём и кто его написал: gemini, groq или template."""
+    """Объяснение словами: текст, номера шагов в нём и кто его написал: gemini, groq или template.
+
+    evidence ставит код, а не LLM: поэтому ссылку на перевод нельзя выдумать.
+    """
     if lang not in LANGUAGES:
         raise LoadError("bad_language")
-    return explain(session, find_account(session, account_id), lang)
+    name = find_account(session, account_id)
+    return {**explain(session, name, lang), "evidence": find_evidence(session.table, session.cards[name]["reasons"], name)}
 
 
 @app.get("/api/accounts/{account_id:path}")

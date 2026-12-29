@@ -492,6 +492,12 @@ class ExplainTest(unittest.TestCase):
     def test_good_answer_is_shown_with_its_source(self):
         self.assertEqual(self.explain(), {"text": self.GOOD.replace("①–⑤", "①②③④⑤"), "steps_used": [1, 2, 3, 4, 5], "source": "gemini"})
 
+    def test_transfer_numbers_never_go_to_the_llm(self):
+        for account in ("ACC72141", "ACC79130"):
+            sent = json.dumps(prompt(build_facts(self.demo, account, "ru"), "ru"))
+            for tx_id in {tx_id for reason in self.demo.cards[account]["reasons"] for tx_id in reason["tx_ids"]}:
+                self.assertNotIn(tx_id, sent)
+
     def test_groq_is_asked_only_when_gemini_is_silent(self):
         self.answers["gemini"] = NoAnswer("429")
         self.assertEqual(self.explain()["source"], "groq")

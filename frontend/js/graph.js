@@ -248,14 +248,34 @@ function drawTransfers(next, line) {
   cy.edges().removeClass("opened");
   line?.addClass("opened");
   $("transfers").hidden = false;
-  $("transfers-title").textContent = `${ends(edge.from)} → ${ends(edge.to)}: ${money(edge.total_kzt)}`;
-  $("transfers-rows").replaceChildren(...edge.transfers.map(({ timestamp, amount, currency }) => {
-    const row = el("tr");
-    row.append(el("td", "", dateText(timestamp)), el("td", "num", money(amount, currency === "KZT" ? "₸" : currency)));
+  const proof = !edge.from; // открыли из «Основания»: счета в переводах разные, поэтому видны и они
+  $("transfers").classList.toggle("proof", proof);
+  $("transfers-title").textContent = proof ? proofTitle(edge) : `${ends(edge.from)} → ${ends(edge.to)}: ${money(edge.total_kzt)}`;
+  $("transfers-rows").replaceChildren(...edge.transfers.map(({ tx_id, timestamp, from, to, amount, currency }) => {
+    const row = el("tr"), sum = el("td", "num", money(amount, currency === "KZT" ? "₸" : currency));
+    if (proof) row.append(...[tx_id, dateText(timestamp), from, to].map((value) => el("td", "", value)), sum);
+    else row.append(el("td", "", dateText(timestamp)), sum);
     return row;
   }));
-  $("transfers-note").textContent = edge.transfers.length < edge.count
-    ? t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }) : "";
+  $("transfers-note").textContent = [
+    edge.transfers.length < edge.count && t("ui/first_rows", { shown: edge.transfers.length, total: plural("ui/transfers_count", edge.count) }),
+    edge.rule === "account_age" && t("ui/largest_only"),
+  ].filter(Boolean).join(" ");
+}
+
+function proofTitle({ step, rule, count }) {
+  if (step) return `${t("ui/step", { step })}: ${money(trail.steps.find((one) => one.step === step).amount_kzt)}`;
+  return `${t(`rule_names/${rule}`)}: ${plural("ui/transfers_count", count)}`;
+}
+
+const stepLines = (step) => cy.edges(`[step = ${step ?? 0}]`);
+
+/** Переводы одной записи «Основания». Сами переводы уже есть на стрелках графа. */
+export function openEvidence({ step, rule, tx_ids }) {
+  const known = new Map(trail.edges.flatMap(({ from, to, transfers }) => transfers.map((one) => [one.tx_id, { ...one, from, to }])));
+  drawTransfers({ step, rule, count: tx_ids.length, transfers: tx_ids.map((id) => known.get(id)).filter(Boolean) }, stepLines(step));
+  $("graph-cursor").textContent = $("transfers-title").textContent; // слышно в программе чтения с экрана
+  $("transfers").scrollIntoView({ block: "nearest" }); // в узком окне граф выше досье
 }
 
 /** Переводы с клавиатуры: по очереди стрелки счёта под курсором графа, а без курсора открытого счёта. */
@@ -306,7 +326,7 @@ export function redrawTrail() {
   if (!trail) return;
   const open = edge;
   draw();
-  if (open) drawTransfers(open, cy.edges().filter((one) => view().edges[one.data("n")] === open));
+  if (open) drawTransfers(open, !open.from ? stepLines(open.step) : cy.edges().filter((one) => view().edges[one.data("n")] === open));
 }
 
 /** Плашка шага в объяснении: подсвечиваем все стрелки этого шага. */
