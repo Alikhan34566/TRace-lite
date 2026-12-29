@@ -12,6 +12,8 @@
 
 **Отчёт для ревью «Основания»: `docs/evidence-report.md`.**
 
+**Отчёт для ревью PDF и CSV по счёту: `docs/report-report.md`.**
+
 Новой сессии: прочитай этот файл, `docs/design-report.md` и `CLAUDE.md`. Из `docs/plan.md` бери только нужный раздел. Сам `docs/plan.md` не меняй.
 
 ## Путь данных
